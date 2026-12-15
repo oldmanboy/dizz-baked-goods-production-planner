@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Dizz Baked Goods — Production Planner Prototype featuring Day Slots, Order Queue, Tentative Kitchen Processing Board, and Batch BOM &amp; Stock Planning." />
+  <meta name="theme-color" content="#FAF6F0" />
+  <title>Dizz Baked Goods — Production Planner Prototype</title>
+  <link rel="icon" type="image/png" href="assets/logo.png" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
+  <script src="js/config.js" defer></script>
+  <script src="js/data.js" defer></script>
+  <script src="js/engine.js" defer></script>
+  <script src="js/store.js" defer></script>
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <a href="#mainContent" class="skip-link">Skip to main content</a>
+
+  <div id="appShell" class="app-shell">
+    <header class="app-header">
+      <div class="container">
+        <div class="header-top">
+          <div class="brand-wrap">
+            <img
+              src="assets/logo.png"
+              alt="Dizz Baked Goods Logo"
+              width="44"
+              height="44"
+              class="brand-emblem"
+            />
+            <div class="brand-text">
+              <div class="brand-title-row">
+                <h1 class="brand-heading">Dizz Baked Goods</h1>
+                <span class="role-badge">Prototype</span>
+              </div>
+              <p class="brand-subtitle">Production Planner &bull; Day Slots, Kitchen Queue &amp; Batch BOM (Demo Data)</p>
+            </div>
+          </div>
+
+          <div class="header-actions">
+            <div class="batch-select-wrap">
+              <label for="headerBatchSelect" class="batch-select-label">Batch</label>
+              <select id="headerBatchSelect" class="batch-select" aria-label="Active production batch"></select>
+            </div>
+
+            <button id="btnNewOrder" type="button" class="btn btn-primary">
+              <i data-lucide="plus" width="15" height="15" aria-hidden="true"></i>
+              <span>New Order</span>
+            </button>
+
+            <button id="btnSimulate" type="button" class="btn btn-soft" title="Add synthetic demo pre-order to queue">
+              <i data-lucide="sparkles" width="15" height="15" aria-hidden="true"></i>
+              <span>Simulate Order</span>
+            </button>
+
+            <button id="btnCapacity" type="button" class="btn btn-secondary">
+              <i data-lucide="sliders-horizontal" width="15" height="15" aria-hidden="true"></i>
+              <span>Slot Limits</span>
+            </button>
+
+            <button id="btnReset" type="button" class="btn btn-secondary" title="Reset demo state">
+              <i data-lucide="rotate-ccw" width="15" height="15" aria-hidden="true"></i>
+              <span>Reset</span>
+            </button>
+          </div>
+        </div>
+
+        <nav class="primary-nav custom-scroll" aria-label="Production Planner tabs" role="tablist">
+          <button
+            type="button"
+            id="tab-slots"
+            role="tab"
+            aria-selected="true"
+            aria-controls="view-slots"
+            data-tab="slots"
+            class="nav-pill active"
+          >
+            <i data-lucide="calendar-days" width="15" height="15" aria-hidden="true"></i>
+            <span>1. Day Slots &amp; Order Queue</span>
+            <span id="navQueueBadge" class="nav-badge">0</span>
+          </button>
+
+          <button
+            type="button"
+            id="tab-kitchen"
+            role="tab"
+            aria-selected="false"
+            aria-controls="view-kitchen"
+            data-tab="kitchen"
+            tabindex="-1"
+            class="nav-pill"
+          >
+            <i data-lucide="chef-hat" width="15" height="15" aria-hidden="true"></i>
+            <span>2. Kitchen Processing</span>
+            <span class="nav-tag">Tentative</span>
+            <span id="navKitchenBadge" class="nav-badge">0</span>
+          </button>
+
+          <button
+            type="button"
+            id="tab-bom"
+            role="tab"
+            aria-selected="false"
+            aria-controls="view-bom"
+            data-tab="bom"
+            tabindex="-1"
+            class="nav-pill"
+          >
+            <i data-lucide="package-check" width="15" height="15" aria-hidden="true"></i>
+            <span>3. Batches &amp; Materials (BOM)</span>
+            <span id="navShortageBadge" class="nav-badge">0</span>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main id="mainContent" class="main-content container" tabindex="-1">
+      <!-- Top KPI Bar -->
+      <section id="kpiGrid" class="kpi-grid" aria-label="Production summary indicators"></section>
+
+      <!-- TAB 1: DAY SLOTS & ORDER QUEUE -->
+      <section id="view-slots" role="tabpanel" aria-labelledby="tab-slots" class="view-section view-enter">
+        <div id="slotsBatchBanner" class="bakery-card-warm context-banner"></div>
+
+        <div class="slots-workspace">
+          <!-- Left: Unscheduled Incoming Queue -->
+          <div class="bakery-card panel-card">
+            <div class="panel-header">
+              <div>
+                <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                  <h2 class="section-heading">Incoming Queue</h2>
+                  <span id="unscheduledBadge" class="status-pill tone-amber">0 waiting</span>
+                </div>
+                <p class="section-sub">Drag onto a bake day or click a quick-slot button below.</p>
+              </div>
+              <button id="btnAutoSlotAll" type="button" class="btn btn-soft btn-sm">
+                <i data-lucide="wand-2" width="14" height="14" aria-hidden="true"></i>
+                <span>Auto-Slot All</span>
+              </button>
+            </div>
+            <div id="unscheduledList" class="queue-list"></div>
+          </div>
+
+          <!-- Right: Visual Day-by-Day Capacity & Slot Board -->
+          <div class="bakery-card panel-card">
+            <div class="panel-header">
+              <div>
+                <h2 class="section-heading">Daily Production Slots &amp; Capacity Blocks</h2>
+                <p class="section-sub">Each block represents an order&rsquo;s oven-slot load. Drag blocks across days or click to inspect.</p>
+              </div>
+              <div class="legend-row">
+                <span class="legend-item"><span class="legend-swatch dot-amber"></span>Verify QRIS</span>
+                <span class="legend-item"><span class="legend-swatch dot-caramel"></span>Queued / Prep</span>
+                <span class="legend-item"><span class="legend-swatch dot-sage"></span>Ready</span>
+              </div>
+            </div>
+            <div id="daySlotsGrid" class="day-columns-grid"></div>
+          </div>
+        </div>
+
+        <!-- Bottom: Product Mix & Oven Tray Tally -->
+        <div class="bakery-card panel-card">
+          <div class="panel-header">
+            <div>
+              <h2 class="section-heading">Bake-Day Bread Mix &amp; Tray Summary</h2>
+              <p class="section-sub">Scheduled items per SKU across the active batch&rsquo;s bake days.</p>
+            </div>
+            <button id="btnJumpBom" type="button" class="btn-link">
+              Inspect Batch Materials (BOM) &rarr;
+            </button>
+          </div>
+          <div id="dayBreadMatrix" class="table-scroll custom-scroll"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: KITCHEN PROCESSING BOARD (TENTATIVE) -->
+      <section id="view-kitchen" role="tabpanel" aria-labelledby="tab-kitchen" class="view-section view-enter" hidden>
+        <div class="tentative-note" role="note">
+          <span>
+            <strong>Tentative Kitchen Pipeline:</strong> Bridges QRIS payment verification (<code>webapp</code>) into bakery dough prep, baking/filling, and packing. Drag cards between columns or switch to the aggregated Dough &amp; Filling Sheet.
+          </span>
+          <button id="btnPrintPrep" type="button" class="btn btn-secondary btn-sm no-print">
+            <i data-lucide="printer" width="14" height="14" aria-hidden="true"></i>
+            <span>Print Prep Sheet</span>
+          </button>
+        </div>
+
+        <div id="kitchenDayStrip" class="pill-strip custom-scroll" aria-label="Filter kitchen queue by bake day"></div>
+
+        <div class="bakery-card panel-card">
+          <div class="kitchen-toolbar">
+            <div>
+              <h2 class="section-heading">Live Kitchen Processing Queue</h2>
+              <p class="section-sub">Track scheduled orders from QRIS verification to Roti Sisir filling and packing.</p>
+            </div>
+            <div class="kitchen-controls">
+              <div class="segmented-group" role="group" aria-label="Kitchen view mode">
+                <button type="button" data-view="board" class="seg-btn active">Kanban Board</button>
+                <button type="button" data-view="table" class="seg-btn">Prep Table</button>
+                <button type="button" data-view="sheet" class="seg-btn">Dough &amp; Filling Sheet</button>
+              </div>
+              <input
+                id="searchInput"
+                type="search"
+                placeholder="Search customer, code, bread..."
+                aria-label="Search scheduled kitchen orders"
+                class="input-control input-control-sm"
+                style="width:14rem;"
+              />
+            </div>
+          </div>
+
+          <div id="stageFilterPills" class="pill-strip custom-scroll" aria-label="Filter by kitchen stage"></div>
+          <div id="kitchenContainer"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: PRODUCTION BATCHES & BOM / STOCK -->
+      <section id="view-bom" role="tabpanel" aria-labelledby="tab-bom" class="view-section view-enter" hidden>
+        <!-- Batch Manager -->
+        <div class="bakery-card panel-card">
+          <div class="panel-header">
+            <div>
+              <h2 class="section-heading">Production Batches (PO Windows)</h2>
+              <p class="section-sub">Create, activate, lock, or export batch schedules aligned with Dizz PO cutoffs.</p>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:0.45rem;">
+              <button id="btnNewBatch" type="button" class="btn btn-primary btn-sm">
+                <i data-lucide="plus" width="14" height="14" aria-hidden="true"></i>
+                <span>New Batch</span>
+              </button>
+              <button id="btnExportCsv" type="button" class="btn btn-secondary btn-sm">
+                <i data-lucide="file-spreadsheet" width="14" height="14" aria-hidden="true"></i>
+                <span>Export CSV</span>
+              </button>
+              <button id="btnExportJson" type="button" class="btn btn-secondary btn-sm">
+                <i data-lucide="download" width="14" height="14" aria-hidden="true"></i>
+                <span>Export JSON</span>
+              </button>
+              <button id="btnImportJson" type="button" class="btn btn-soft btn-sm">
+                <i data-lucide="upload" width="14" height="14" aria-hidden="true"></i>
+                <span>Import JSON</span>
+              </button>
+              <input id="importJsonFile" type="file" accept="application/json,.json" hidden />
+            </div>
+          </div>
+          <div id="batchCardsGrid" class="batch-cards-grid"></div>
+        </div>
+
+        <!-- BOM Scope & Category Filters -->
+        <div class="bakery-card panel-card">
+          <div class="panel-header">
+            <div>
+              <h2 class="section-heading">Material Requirement &amp; Purchase Projection</h2>
+              <p class="section-sub">Auto-calculated from scheduled orders &times; product recipes. Slotting or editing recipes updates totals instantly.</p>
+            </div>
+            <label style="display:inline-flex;align-items:center;gap:0.45rem;font-size:0.8rem;font-weight:600;cursor:pointer;">
+              <input id="chkIncludeQueue" type="checkbox" />
+              <span>Include unscheduled queue</span>
+            </label>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:0.55rem;">
+            <div id="bomScopePills" class="pill-strip custom-scroll" aria-label="BOM day scope"></div>
+            <div id="bomCategoryPills" class="pill-strip custom-scroll" aria-label="Ingredient category filter"></div>
+          </div>
+        </div>
+
+        <!-- BOM Table + Restock & Editable Recipes -->
+        <div class="bom-layout">
+          <div class="bakery-card panel-card">
+            <div class="panel-header">
+              <div>
+                <h3 id="bomTableTitle" class="section-heading">Required Materials</h3>
+                <p class="section-sub">Edit On-Hand Stock values directly to test purchase restock thresholds.</p>
+              </div>
+            </div>
+            <div id="bomTableWrap" class="table-scroll custom-scroll"></div>
+          </div>
+
+          <div class="bom-sidebar">
+            <div class="bakery-card panel-card">
+              <div class="panel-header">
+                <div>
+                  <h3 class="section-heading">Restock &amp; Purchase Alert</h3>
+                  <p class="section-sub">Ingredients short of projected batch usage.</p>
+                </div>
+                <span id="shortageCountBadge" class="status-pill tone-sage">All Stocked</span>
+              </div>
+              <div id="restockList" style="display:flex;flex-direction:column;gap:0.55rem;"></div>
+              <button id="btnCopyRestock" type="button" class="btn btn-soft btn-sm">
+                <i data-lucide="copy" width="14" height="14" aria-hidden="true"></i>
+                <span>Copy Restock List (WhatsApp)</span>
+              </button>
+            </div>
+
+            <div class="bakery-card panel-card">
+              <div class="panel-header">
+                <div>
+                  <h3 class="section-heading">Recipe BOM Reference (Per Unit)</h3>
+                  <p class="section-sub">Expand any SKU and click Edit BOM to adjust demo recipe grams &amp; slot weights live.</p>
+                </div>
+              </div>
+              <div id="recipeBomAccordion" style="display:flex;flex-direction:column;gap:0.55rem;"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <div class="container footer-inner">
+        <span>Dizz Baked Goods &bull; Production Planner Prototype (Sample demo data only &mdash; Zero customer PII stored in Git)</span>
+        <div class="footer-links">
+          <a href="https://oldmanboy.github.io/dizz-baked-goods-order-recap/" target="_blank" rel="noopener noreferrer">Order Recap Portal</a>
+          <a href="https://github.com/oldmanboy/dizz-baked-goods-webapp" target="_blank" rel="noopener noreferrer">Storefront Webapp Repo</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- MODAL 1: ORDER DETAIL & RE-SLOT -->
+  <div id="orderModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalCustomer" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <div id="modalOrderCode" class="font-mono text-muted" style="font-size:0.75rem;"></div>
+          <h2 id="modalCustomer" class="modal-title"></h2>
+        </div>
+        <button id="closeOrderModal" type="button" class="btn btn-secondary btn-sm">Close</button>
+      </div>
+      <div id="modalBody" class="modal-body custom-scroll"></div>
+      <div id="modalActions" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: MULTI-LINE NEW ORDER BUILDER -->
+  <div id="newOrderModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="newOrderTitle" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h2 id="newOrderTitle" class="modal-title">Add Demo Order to Planner</h2>
+          <p class="section-sub">Multi-line builder aligned with Order Recap &amp; Webapp checkout schema.</p>
+        </div>
+        <button id="closeNewOrderModal" type="button" class="btn btn-secondary btn-icon" aria-label="Close modal">
+          <i data-lucide="x" width="16" height="16" aria-hidden="true"></i>
+        </button>
+      </div>
+      <form id="newOrderForm">
+        <div class="modal-body custom-scroll">
+          <div class="modal-grid-2">
+            <div class="field-group">
+              <label for="newOrdCustomer" class="field-label">Customer Name</label>
+              <input id="newOrdCustomer" type="text" required placeholder="e.g. Raka Demo" class="input-control" />
+            </div>
+            <div class="field-group">
+              <label for="newOrdWa" class="field-label">WhatsApp (Demo)</label>
+              <input id="newOrdWa" type="text" value="+62 812-0000-0199" class="input-control" />
+            </div>
+          </div>
+
+          <div class="modal-grid-2">
+            <div class="field-group">
+              <label for="newOrdType" class="field-label">Customer Type</label>
+              <select id="newOrdType" class="input-control">
+                <option value="direct customer">direct customer</option>
+                <option value="Reseller">Reseller</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="newOrdChannel" class="field-label">Channel</label>
+              <select id="newOrdChannel" class="input-control">
+                <option value="Webapp PO">Webapp PO</option>
+                <option value="WhatsApp">WhatsApp</option>
+                <option value="Instagram">Instagram</option>
+                <option value="Reseller PO">Reseller PO</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="modal-grid-2">
+            <div class="field-group">
+              <label for="newOrdDay" class="field-label">Assign Bake Day</label>
+              <select id="newOrdDay" class="input-control"></select>
+            </div>
+            <div class="field-group">
+              <label for="newOrdFulfillment" class="field-label">Fulfillment</label>
+              <select id="newOrdFulfillment" class="input-control">
+                <option value="Pickup (09:30)">Pickup (09:30)</option>
+                <option value="Pickup (13:00)">Pickup (13:00)</option>
+                <option value="GoSend Instant">GoSend Instant</option>
+                <option value="GrabExpress">GrabExpress</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;padding-top:0.35rem;border-top:1px solid var(--oat-dark);">
+            <span class="field-label">Order Line Items</span>
+            <button id="btnAddNewOrderLine" type="button" class="btn btn-soft btn-sm">
+              <i data-lucide="plus" width="14" height="14" aria-hidden="true"></i>
+              <span>Add Item</span>
+            </button>
+          </div>
+          <div id="newOrderItemsList" style="display:flex;flex-direction:column;gap:0.55rem;"></div>
+
+          <div class="order-total-bar">
+            <div>
+              <div class="field-label">Estimated Load &amp; QRIS Total</div>
+              <div id="newOrdSlotsInfo" class="text-muted" style="font-size:0.75rem;">0.0 oven slots &bull; Unique code +0</div>
+            </div>
+            <strong id="newOrdTotal" class="font-serif" style="font-size:1.25rem;">Rp 0</strong>
+          </div>
+
+          <div class="field-group">
+            <label for="newOrdNotes" class="field-label">Kitchen / Delivery Notes</label>
+            <input id="newOrdNotes" type="text" placeholder="Optional slicing, label, or courier note" class="input-control" />
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button id="cancelNewOrderModal" type="button" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Add Order to Planner</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: DAILY SLOT CAPACITY & DAY MANAGEMENT -->
+  <div id="capacityModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="capModalTitle" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h2 id="capModalTitle" class="modal-title">Daily Production Slot Limits</h2>
+          <p class="section-sub">Adjust oven capacity per bake day, toggle closed days, or append an extra bake day.</p>
+        </div>
+        <button id="closeCapModal" type="button" class="btn btn-secondary btn-sm">Done</button>
+      </div>
+      <div id="capacityForm" class="modal-body custom-scroll"></div>
+      <div class="modal-footer">
+        <button id="btnAddBakeDay" type="button" class="btn btn-soft btn-sm">
+          <i data-lucide="calendar-plus" width="14" height="14" aria-hidden="true"></i>
+          <span>Add Bake Day</span>
+        </button>
+        <button id="doneCapModalFooter" type="button" class="btn btn-primary btn-sm">Save &amp; Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: CREATE / EDIT PO BATCH -->
+  <div id="batchModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="batchModalTitle" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h2 id="batchModalTitle" class="modal-title">Create Production Batch</h2>
+          <p class="section-sub">Set PO window, order cutoff, bake day count, and default oven-slot capacity.</p>
+        </div>
+        <button id="closeBatchModal" type="button" class="btn btn-secondary btn-icon" aria-label="Close batch modal">
+          <i data-lucide="x" width="16" height="16" aria-hidden="true"></i>
+        </button>
+      </div>
+      <form id="batchForm">
+        <div class="modal-body custom-scroll">
+          <div class="modal-grid-2">
+            <div class="field-group">
+              <label for="batchIdInput" class="field-label">Batch Code</label>
+              <input id="batchIdInput" type="text" required placeholder="BATCH-202612-W52" class="input-control font-mono" />
+            </div>
+            <div class="field-group">
+              <label for="batchStatusInput" class="field-label">Status</label>
+              <select id="batchStatusInput" class="input-control">
+                <option value="OPEN">OPEN</option>
+                <option value="IN_PRODUCTION">IN_PRODUCTION</option>
+                <option value="LOCKED">LOCKED</option>
+                <option value="COMPLETED">COMPLETED</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-group">
+            <label for="batchTitleInput" class="field-label">Batch Title</label>
+            <input id="batchTitleInput" type="text" required placeholder="New Year Artisan &amp; Roti Sisir PO" class="input-control" />
+          </div>
+          <div class="modal-grid-2">
+            <div class="field-group">
+              <label for="batchCutoffInput" class="field-label">Order Cutoff</label>
+              <input id="batchCutoffInput" type="datetime-local" required class="input-control" />
+            </div>
+            <div class="field-group">
+              <label for="batchStartDateInput" class="field-label">First Bake Day</label>
+              <input id="batchStartDateInput" type="date" required class="input-control" />
+            </div>
+          </div>
+          <div id="batchDayGenFields" class="modal-grid-2">
+            <div class="field-group">
+              <label for="batchDayCountInput" class="field-label">Bake Days (2&ndash;6)</label>
+              <input id="batchDayCountInput" type="number" min="2" max="6" value="4" class="input-control" />
+            </div>
+            <div class="field-group">
+              <label for="batchDefaultCapInput" class="field-label">Default Daily Slot Limit</label>
+              <input id="batchDefaultCapInput" type="number" min="16" max="120" step="4" value="48" class="input-control" />
+            </div>
+          </div>
+          <div class="field-group">
+            <label for="batchNotesInput" class="field-label">Batch Notes</label>
+            <input id="batchNotesInput" type="text" placeholder="Optional notes for kitchen or promo focus" class="input-control" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="cancelBatchModal" type="button" class="btn btn-secondary">Cancel</button>
+          <button type="submit" id="submitBatchBtn" class="btn btn-primary">Create Batch</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
