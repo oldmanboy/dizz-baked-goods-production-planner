@@ -175,3 +175,26 @@ test('sanitizeForSpreadsheet and buildBatchOrdersCsv prevent formula injection',
   assert.match(csv, /'\+SUM\(1,2\)/);
   assert.match(csv, /Roti Sisir Butter Cream/);
 });
+
+test('full-week (Mon-Sun) batch supports 7-day stats, closed-Monday auto-slot skip, and 7-day matrix', () => {
+  const weekBatch = Defaults.INITIAL_BATCHES[0];
+  assert.equal(weekBatch.days.length, 7);
+
+  const batchOrders = Engine.getBatchOrders(Defaults.INITIAL_ORDERS, weekBatch.id);
+  const scheduled = batchOrders.filter(o => Boolean(o.dayId));
+  const stats = weekBatch.days.map(d => Engine.getDayStats(d, batchOrders, Defaults.PRODUCTS));
+  assert.equal(stats.length, 7);
+  assert.ok(stats.every(s => s.orders.length >= 1), 'every day Mon-Sun has at least 1 scheduled demo order');
+
+  // If Monday is toggled closed, chooseAutoSlotDay skips Monday even if Monday has free capacity
+  const clonedDays = weekBatch.days.map((d, idx) => (idx === 0 ? { ...d, closed: true } : { ...d }));
+  const queuedOrder = batchOrders.find(o => !o.dayId);
+  const chosen = Engine.chooseAutoSlotDay(queuedOrder, clonedDays, batchOrders, Defaults.PRODUCTS);
+  assert.notEqual(chosen.id, clonedDays[0].id);
+
+  // Mix matrix covers all 7 days
+  const matrix = Engine.calcProductMixMatrix(weekBatch.days, scheduled, Defaults.PRODUCTS);
+  const mixBoxRow = matrix.find(r => r.product.id === 'rs-mixbox');
+  assert.equal(Object.keys(mixBoxRow.byDay).length, 7);
+  assert.ok(mixBoxRow.totalQty > 0);
+});

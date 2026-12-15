@@ -365,7 +365,7 @@ button:disabled {
 
 .container {
   width: 100%;
-  max-width: 82rem;
+  max-width: 90rem;
   margin: 0 auto;
   padding: 0 1rem;
 }
@@ -760,10 +760,9 @@ button:disabled {
    ============================================================================ */
 
 .slots-workspace {
-  display: grid;
-  grid-template-columns: 1fr;
+  display: flex;
+  flex-direction: column;
   gap: 1.15rem;
-  align-items: start;
 }
 
 .panel-card {
@@ -783,10 +782,23 @@ button:disabled {
   border-bottom: 1px solid var(--oat-dark);
 }
 
-.queue-list {
+.queue-strip {
   display: flex;
-  flex-direction: column;
   gap: 0.75rem;
+  overflow-x: auto;
+  padding-bottom: 0.35rem;
+  align-items: stretch;
+  border-radius: var(--radius-md);
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.queue-strip.is-drag-over {
+  background-color: #FDF4E7;
+  box-shadow: inset 0 0 0 2px var(--caramel-dark);
+}
+
+.queue-strip .empty-drop-box {
+  width: 100%;
 }
 
 .queue-card {
@@ -798,6 +810,11 @@ button:disabled {
   flex-direction: column;
   gap: 0.65rem;
   transition: border-color 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
+}
+
+.queue-strip .queue-card {
+  flex: 0 0 20.5rem;
+  max-width: calc(100vw - 4.25rem);
 }
 
 .queue-card[draggable="true"] {
@@ -864,6 +881,7 @@ button:disabled {
 }
 
 .queue-assign-box {
+  margin-top: auto;
   padding-top: 0.55rem;
   border-top: 1px solid var(--oat-dark);
   display: flex;
@@ -881,18 +899,24 @@ button:disabled {
 
 .day-assign-grid {
   display: grid;
+  grid-template-columns: repeat(var(--assign-cols, 7), minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+.modal-body .day-assign-grid {
   grid-template-columns: repeat(auto-fit, minmax(54px, 1fr));
   gap: 0.35rem;
 }
 
 .day-assign-btn {
-  padding: 0.35rem 0.25rem;
+  padding: 0.3rem 0.15rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--oat-border);
   background-color: var(--white);
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 600;
   text-align: center;
+  line-height: 1.25;
   transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
@@ -909,7 +933,7 @@ button:disabled {
 
 .day-assign-btn .sub-pct {
   display: block;
-  font-size: 0.68rem;
+  font-size: 0.65rem;
   font-weight: 500;
   color: var(--muted-cocoa);
 }
@@ -940,20 +964,26 @@ button:disabled {
   border-radius: 3px;
 }
 
+.week-board-scroll {
+  overflow-x: auto;
+  width: 100%;
+  padding-bottom: 0.25rem;
+}
+
 .day-columns-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 0.85rem;
+  gap: 0.75rem;
 }
 
 .day-column {
   background-color: var(--oat-soft);
   border: 1px solid var(--oat-dark);
   border-radius: var(--radius-md);
-  padding: 0.8rem;
+  padding: 0.68rem;
   display: flex;
   flex-direction: column;
-  gap: 0.7rem;
+  gap: 0.55rem;
   min-width: 0;
   transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -989,7 +1019,7 @@ button:disabled {
 
 .day-col-title {
   font-family: var(--font-serif);
-  font-size: 1rem;
+  font-size: 0.98rem;
   font-weight: 700;
   color: var(--espresso);
 }
@@ -1022,14 +1052,14 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.72rem;
+  font-size: 0.71rem;
   color: var(--muted-cocoa);
 }
 
 .day-col-blocks {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.45rem;
   flex: 1;
   min-height: 5.5rem;
 }
@@ -1041,15 +1071,15 @@ button:disabled {
   border: 1px solid var(--oat-dark);
   border-left: 4px solid var(--caramel);
   border-radius: var(--radius-sm);
-  padding: 0.55rem 0.65rem;
+  padding: 0.5rem 0.55rem;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.22rem;
   transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, opacity 0.14s ease;
 }
 
 .order-block.is-large {
-  padding: 0.75rem 0.65rem;
+  padding: 0.68rem 0.55rem;
 }
 
 .order-block[data-tone="amber"]   { border-left-color: #D48817; }
@@ -1072,11 +1102,11 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.4rem;
+  gap: 0.35rem;
 }
 
 .order-block-name {
-  font-size: 0.79rem;
+  font-size: 0.77rem;
   font-weight: 700;
   color: var(--espresso);
   overflow: hidden;
@@ -1085,13 +1115,13 @@ button:disabled {
 }
 
 .order-block-slots {
-  font-size: 0.71rem;
+  font-size: 0.7rem;
   color: var(--muted-cocoa);
   flex-shrink: 0;
 }
 
 .order-block-items {
-  font-size: 0.72rem;
+  font-size: 0.71rem;
   color: var(--muted-cocoa);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1102,9 +1132,9 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.35rem;
-  font-size: 0.7rem;
-  margin-top: 0.1rem;
+  gap: 0.3rem;
+  font-size: 0.69rem;
+  margin-top: 0.08rem;
 }
 
 .empty-drop-box {
@@ -1118,11 +1148,13 @@ button:disabled {
 
 .day-col-foot {
   display: flex;
-  gap: 0.35rem;
+  gap: 0.3rem;
 }
 
 .day-col-foot .btn {
   flex: 1;
+  padding: 0.28rem 0.35rem;
+  font-size: 0.72rem;
 }
 
 /* ============================================================================
@@ -1700,7 +1732,12 @@ button:disabled {
   }
 
   .day-columns-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--day-cols, 7), minmax(156px, 1fr));
+    gap: 0.65rem;
+  }
+
+  .modal-body .day-assign-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
   }
 
   .batch-cards-grid {
@@ -1753,14 +1790,6 @@ button:disabled {
 
   .kpi-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .slots-workspace {
-    grid-template-columns: minmax(300px, 4fr) 8fr;
-  }
-
-  .day-columns-grid {
-    grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
   }
 
   .bom-layout {

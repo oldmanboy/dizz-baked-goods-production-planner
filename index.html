@@ -125,30 +125,30 @@
         <div id="slotsBatchBanner" class="bakery-card-warm context-banner"></div>
 
         <div class="slots-workspace">
-          <!-- Left: Unscheduled Incoming Queue -->
+          <!-- Top: Horizontal Incoming Queue Strip -->
           <div class="bakery-card panel-card">
             <div class="panel-header">
               <div>
                 <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
-                  <h2 class="section-heading">Incoming Queue</h2>
+                  <h2 class="section-heading">Incoming Queue (Unscheduled)</h2>
                   <span id="unscheduledBadge" class="status-pill tone-amber">0 waiting</span>
                 </div>
-                <p class="section-sub">Drag onto a bake day or click a quick-slot button below.</p>
+                <p class="section-sub">Drag onto any day column below or click a Mon&ndash;Sun quick-slot pill.</p>
               </div>
               <button id="btnAutoSlotAll" type="button" class="btn btn-soft btn-sm">
                 <i data-lucide="wand-2" width="14" height="14" aria-hidden="true"></i>
                 <span>Auto-Slot All</span>
               </button>
             </div>
-            <div id="unscheduledList" class="queue-list"></div>
+            <div id="unscheduledList" class="queue-strip custom-scroll"></div>
           </div>
 
-          <!-- Right: Visual Day-by-Day Capacity & Slot Board -->
+          <!-- Full-Width: 7-Day Mon-Sun Visual Capacity & Slot Board -->
           <div class="bakery-card panel-card">
             <div class="panel-header">
               <div>
-                <h2 class="section-heading">Daily Production Slots &amp; Capacity Blocks</h2>
-                <p class="section-sub">Each block represents an order&rsquo;s oven-slot load. Drag blocks across days or click to inspect.</p>
+                <h2 class="section-heading">Weekly Production Slots &amp; Capacity Blocks (Mon&ndash;Sun)</h2>
+                <p class="section-sub">Each block shows an order&rsquo;s oven-slot load across the week. Drag blocks between days or back to queue.</p>
               </div>
               <div class="legend-row">
                 <span class="legend-item"><span class="legend-swatch dot-amber"></span>Verify QRIS</span>
@@ -156,7 +156,9 @@
                 <span class="legend-item"><span class="legend-swatch dot-sage"></span>Ready</span>
               </div>
             </div>
-            <div id="daySlotsGrid" class="day-columns-grid"></div>
+            <div class="week-board-scroll custom-scroll">
+              <div id="daySlotsGrid" class="day-columns-grid"></div>
+            </div>
           </div>
         </div>
 
@@ -492,8 +494,8 @@
           </div>
           <div id="batchDayGenFields" class="modal-grid-2">
             <div class="field-group">
-              <label for="batchDayCountInput" class="field-label">Bake Days (2&ndash;6)</label>
-              <input id="batchDayCountInput" type="number" min="2" max="6" value="4" class="input-control" />
+              <label for="batchDayCountInput" class="field-label">Bake Days (1&ndash;7)</label>
+              <input id="batchDayCountInput" type="number" min="1" max="7" value="7" class="input-control" />
             </div>
             <div class="field-group">
               <label for="batchDefaultCapInput" class="field-label">Default Daily Slot Limit</label>

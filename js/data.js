@@ -253,28 +253,34 @@
   const INITIAL_BATCHES = [
     {
       id: 'BATCH-202612-W50',
-      title: 'Mid-Dec Roti Sisir & Weekend PO',
+      title: 'Mid-Dec Full-Week Roti Sisir & Bread PO',
       status: 'IN_PRODUCTION',
-      cutoff: '2026-12-16T21:00',
-      notes: 'Active bake week covering Roti Sisir Mix Boxes, Shokupan, and Weekend Sourdough.',
+      cutoff: '2026-12-13T21:00',
+      notes: 'Active full-week bake cycle (Mon–Sun) covering Roti Sisir Mix Boxes, Shokupan, and Weekend Sourdough.',
       days: [
-        { id: '2026-12-17', short: 'Thu 17', full: 'Thu, 17 Dec', subtitle: 'Prep Day', maxSlots: 44, closed: false },
-        { id: '2026-12-18', short: 'Fri 18', full: 'Fri, 18 Dec', subtitle: 'Busy Day', maxSlots: 48, closed: false },
-        { id: '2026-12-19', short: 'Sat 19', full: 'Sat, 19 Dec', subtitle: 'Main PO',  maxSlots: 56, closed: false },
-        { id: '2026-12-20', short: 'Sun 20', full: 'Sun, 20 Dec', subtitle: 'Weekend',  maxSlots: 44, closed: false }
+        { id: '2026-12-14', short: 'Mon 14', full: 'Mon, 14 Dec', subtitle: 'Week Start',  maxSlots: 24, closed: false },
+        { id: '2026-12-15', short: 'Tue 15', full: 'Tue, 15 Dec', subtitle: 'Midweek',     maxSlots: 32, closed: false },
+        { id: '2026-12-16', short: 'Wed 16', full: 'Wed, 16 Dec', subtitle: 'Midweek',     maxSlots: 36, closed: false },
+        { id: '2026-12-17', short: 'Thu 17', full: 'Thu, 17 Dec', subtitle: 'Pre-Weekend', maxSlots: 44, closed: false },
+        { id: '2026-12-18', short: 'Fri 18', full: 'Fri, 18 Dec', subtitle: 'Busy Day',    maxSlots: 48, closed: false },
+        { id: '2026-12-19', short: 'Sat 19', full: 'Sat, 19 Dec', subtitle: 'Main PO',     maxSlots: 56, closed: false },
+        { id: '2026-12-20', short: 'Sun 20', full: 'Sun, 20 Dec', subtitle: 'Weekend',     maxSlots: 44, closed: false }
       ]
     },
     {
       id: 'BATCH-202612-W51',
-      title: 'Pre-Christmas Hampers & Bread PO',
+      title: 'Pre-Christmas Full-Week Hampers & Bread PO',
       status: 'OPEN',
-      cutoff: '2026-12-23T21:00',
-      notes: 'Pre-Christmas batch prioritizing Mix Box hampers, Cheese Loaf, and Chocolate Babka.',
+      cutoff: '2026-12-20T21:00',
+      notes: 'Full-week Pre-Christmas batch (Mon–Sun) prioritizing Mix Box hampers, Cheese Loaf, and Chocolate Babka.',
       days: [
-        { id: '2026-12-24', short: 'Thu 24', full: 'Thu, 24 Dec', subtitle: 'Eve Prep',   maxSlots: 48, closed: false },
-        { id: '2026-12-25', short: 'Fri 25', full: 'Fri, 25 Dec', subtitle: 'Holiday PO', maxSlots: 56, closed: false },
-        { id: '2026-12-26', short: 'Sat 26', full: 'Sat, 26 Dec', subtitle: 'Main PO',    maxSlots: 60, closed: false },
-        { id: '2026-12-27', short: 'Sun 27', full: 'Sun, 27 Dec', subtitle: 'Weekend',    maxSlots: 48, closed: false }
+        { id: '2026-12-21', short: 'Mon 21', full: 'Mon, 21 Dec', subtitle: 'Week Start',  maxSlots: 28, closed: false },
+        { id: '2026-12-22', short: 'Tue 22', full: 'Tue, 22 Dec', subtitle: 'Midweek',     maxSlots: 36, closed: false },
+        { id: '2026-12-23', short: 'Wed 23', full: 'Wed, 23 Dec', subtitle: 'Midweek',     maxSlots: 40, closed: false },
+        { id: '2026-12-24', short: 'Thu 24', full: 'Thu, 24 Dec', subtitle: 'Eve Prep',    maxSlots: 48, closed: false },
+        { id: '2026-12-25', short: 'Fri 25', full: 'Fri, 25 Dec', subtitle: 'Holiday PO',  maxSlots: 56, closed: false },
+        { id: '2026-12-26', short: 'Sat 26', full: 'Sat, 26 Dec', subtitle: 'Main PO',     maxSlots: 60, closed: false },
+        { id: '2026-12-27', short: 'Sun 27', full: 'Sun, 27 Dec', subtitle: 'Weekend',     maxSlots: 48, closed: false }
       ]
     }
   ];
@@ -313,7 +319,7 @@
       fulfillment: 'Pickup (10:00)',
       stage: 'queued',
       uniqueCode: 41,
-      preferred: 'Sat 19',
+      preferred: 'Tue or Wed',
       notes: 'Demo reseller request: separate sleeves labeled per flavor.',
       items: [
         { productId: 'rs-chococrunch', qty: 6 },
@@ -332,11 +338,112 @@
       fulfillment: 'GrabExpress',
       stage: 'verify_qris',
       uniqueCode: 67,
-      preferred: 'Any day Thu-Sun',
-      notes: 'Demo order for family weekend brunch.',
+      preferred: 'Any open day',
+      notes: 'Demo order for family brunch.',
       items: [
         { productId: 'loaf-cheese', qty: 2 },
         { productId: 'art-saltbread', qty: 2 }
+      ]
+    },
+
+    // --- BATCH-202612-W50: Mon 14 (Week Start) ---
+    {
+      code: 'DBG-20261214-0115',
+      batchId: 'BATCH-202612-W50',
+      dayId: '2026-12-14',
+      orderDate: '2026-12-12',
+      customer: 'Rizky Pratama',
+      customerType: 'direct customer',
+      channel: 'Webapp PO',
+      wa: '+62 812-0000-0115',
+      fulfillment: 'Pickup (10:00)',
+      stage: 'ready',
+      uniqueCode: 12,
+      preferred: 'Mon 14',
+      notes: 'Monday starter pack for office pantry.',
+      items: [
+        { productId: 'rs-butter', qty: 6 },
+        { productId: 'loaf-shokupan', qty: 2 }
+      ]
+    },
+
+    // --- BATCH-202612-W50: Tue 15 (Midweek) ---
+    {
+      code: 'DBG-20261215-0116',
+      batchId: 'BATCH-202612-W50',
+      dayId: '2026-12-15',
+      orderDate: '2026-12-12',
+      customer: 'Lestari Putri',
+      customerType: 'Reseller',
+      channel: 'Reseller PO',
+      wa: '+62 812-0000-0116',
+      fulfillment: 'GrabExpress',
+      stage: 'ready',
+      uniqueCode: 18,
+      preferred: 'Tue 15',
+      notes: 'Midweek cafe stock refill.',
+      items: [
+        { productId: 'rs-mixbox', qty: 2 },
+        { productId: 'rs-mocca', qty: 4 }
+      ]
+    },
+    {
+      code: 'DBG-20261215-0117',
+      batchId: 'BATCH-202612-W50',
+      dayId: '2026-12-15',
+      orderDate: '2026-12-13',
+      customer: 'Fadhil Akbar',
+      customerType: 'direct customer',
+      channel: 'WhatsApp',
+      wa: '+62 812-0000-0117',
+      fulfillment: 'GoSend Instant',
+      stage: 'baking',
+      uniqueCode: 29,
+      preferred: 'Tue 15',
+      notes: 'Include extra napkins.',
+      items: [
+        { productId: 'art-saltbread', qty: 4 },
+        { productId: 'loaf-cheese', qty: 1 }
+      ]
+    },
+
+    // --- BATCH-202612-W50: Wed 16 (Midweek) ---
+    {
+      code: 'DBG-20261216-0118',
+      batchId: 'BATCH-202612-W50',
+      dayId: '2026-12-16',
+      orderDate: '2026-12-13',
+      customer: 'Melati Wijaya',
+      customerType: 'direct customer',
+      channel: 'Instagram',
+      wa: '+62 812-0000-0118',
+      fulfillment: 'Pickup (13:00)',
+      stage: 'prep',
+      uniqueCode: 34,
+      preferred: 'Wed 16',
+      notes: 'Midweek sourdough + babka combo.',
+      items: [
+        { productId: 'art-sourdough', qty: 2 },
+        { productId: 'art-babka', qty: 2 }
+      ]
+    },
+    {
+      code: 'DBG-20261216-0119',
+      batchId: 'BATCH-202612-W50',
+      dayId: '2026-12-16',
+      orderDate: '2026-12-14',
+      customer: 'Aldi Kurniawan',
+      customerType: 'direct customer',
+      channel: 'Webapp PO',
+      wa: '+62 812-0000-0119',
+      fulfillment: 'GoSend Instant',
+      stage: 'queued',
+      uniqueCode: 61,
+      preferred: 'Wed 16',
+      notes: 'Team meeting snack box.',
+      items: [
+        { productId: 'rs-cheese', qty: 6 },
+        { productId: 'rs-sarikaya', qty: 4 }
       ]
     },
 

@@ -13,7 +13,7 @@
 
   function createInitialState(defaults) {
     return {
-      schemaVersion: (global.DIZZ_PLANNER_CONFIG && global.DIZZ_PLANNER_CONFIG.SCHEMA_VERSION) || 1,
+      schemaVersion: (global.DIZZ_PLANNER_CONFIG && global.DIZZ_PLANNER_CONFIG.SCHEMA_VERSION) || 2,
       activeTab: 'slots',
       activeBatchId: defaults.INITIAL_BATCHES[0].id,
       lineFilter: 'ALL',
@@ -25,7 +25,7 @@
       bomCategory: 'ALL',
       bomIncludeQueue: false,
       checkedPrepIds: [],
-      nextSeq: 115,
+      nextSeq: 125,
       batches: clone(defaults.INITIAL_BATCHES),
       orders: clone(defaults.INITIAL_ORDERS),
       materials: clone(defaults.MATERIALS),

@@ -307,6 +307,7 @@
 
     const totalUsedSlots = scheduled.reduce((s, o) => s + Engine.calcOrder(o, productMap).slots, 0);
     const totalMaxSlots = batch.days.reduce((s, d) => s + (d.closed ? 0 : d.maxSlots), 0);
+    const openDayCount = batch.days.filter(d => !d.closed).length;
     const batchPct = totalMaxSlots > 0 ? Math.round((totalUsedSlots / totalMaxSlots) * 100) : 0;
 
     const bomResult = Engine.calcBomForOrders(scheduled, productMap, state.materials);
@@ -339,7 +340,7 @@
         title: 'Batch Slot Load',
         value: `${batchPct}%`,
         unit: `${totalUsedSlots.toFixed(1)} / ${totalMaxSlots} slots`,
-        sub: `${scheduled.length} scheduled across ${batch.days.length} bake days`,
+        sub: `${scheduled.length} scheduled across ${openDayCount}/${batch.days.length} open days`,
         dot: `dot-${Engine.getLoadTone(batchPct, false)}`,
         goto: 'slots'
       },
@@ -478,7 +479,7 @@
                 <span>Assign to Bake Day:</span>
                 <button type="button" data-autoslot="${Engine.escHtml(o.code)}" class="btn-link">Auto-Fit &rarr;</button>
               </div>
-              <div class="day-assign-grid">
+              <div class="day-assign-grid" style="--assign-cols:${Math.min(7, Math.max(1, batch.days.length))};">
                 ${batch.days.map(d => {
                   const dst = Engine.getDayStats(d, batchOrders, productMap);
                   const wouldExceed = dst.usedSlots + stats.slots > dst.maxSlots;
@@ -494,7 +495,7 @@
                       title="${Engine.escHtml(titleText)}"
                       class="day-assign-btn ${wouldExceed && !d.closed ? 'will-exceed' : ''}">
                       <span>${Engine.escHtml(d.short.split(' ')[0])}</span>
-                      <span class="sub-pct tabular-nums">${d.closed ? 'Closed' : dst.pct + '%'}</span>
+                      <span class="sub-pct tabular-nums">${d.closed ? 'Off' : dst.pct + '%'}</span>
                     </button>
                   `;
                 }).join('')}
@@ -507,6 +508,7 @@
 
     // Visual Day Slot Columns
     const gridEl = document.getElementById('daySlotsGrid');
+    gridEl.style.setProperty('--day-cols', String(Math.max(1, batch.days.length)));
     gridEl.innerHTML = batch.days.map(d => {
       const st = Engine.getDayStats(d, batchOrders, productMap);
       const filledCells = Math.min(10, Math.round(st.pct / 10));
@@ -535,9 +537,9 @@
             </div>
 
             <div class="day-col-stats tabular-nums">
-              <span>${st.usedSlots.toFixed(1)} / ${st.maxSlots} slots</span>
+              <span>${st.usedSlots.toFixed(1)} / ${st.maxSlots}u</span>
               <span style="${st.isOver ? 'color:var(--berry);font-weight:700;' : ''}">
-                ${d.closed ? 'Day Closed' : (st.isOver ? `+${(st.usedSlots - st.maxSlots).toFixed(1)} over!` : `${st.freeSlots.toFixed(1)} free`)}
+                ${d.closed ? 'Closed' : (st.isOver ? `+${(st.usedSlots - st.maxSlots).toFixed(1)} over!` : `${st.freeSlots.toFixed(1)} free`)}
               </span>
             </div>
           </div>
@@ -568,7 +570,7 @@
                   </div>
                   <div class="order-block-foot">
                     <span class="text-muted">${Engine.escHtml(stage.short)}</span>
-                    <span style="color:var(--caramel-dark);font-weight:600;">Details / Move</span>
+                    <span style="color:var(--caramel-dark);font-weight:600;">Move</span>
                   </div>
                 </button>
               `;
@@ -576,7 +578,7 @@
           </div>
 
           <div class="day-col-foot">
-            <button type="button" data-bom-day="${Engine.escHtml(d.id)}" class="btn btn-secondary btn-sm">BOM &rarr;</button>
+            <button type="button" data-bom-day="${Engine.escHtml(d.id)}" class="btn btn-secondary btn-sm">BOM</button>
             <button type="button" data-kitchen-day="${Engine.escHtml(d.id)}" class="btn btn-soft btn-sm">Kitchen</button>
           </div>
         </div>
@@ -1313,12 +1315,15 @@
     idInp.value = isEdit ? b.id : `BATCH-202612-W${52 + state.batches.length - 1}`;
     idInp.readOnly = isEdit;
 
-    document.getElementById('batchTitleInput').value = isEdit ? b.title : 'New Year Roti Sisir & Bread PO';
+    document.getElementById('batchTitleInput').value = isEdit ? b.title : 'New Year Full-Week Roti Sisir & Bread PO';
     document.getElementById('batchStatusInput').value = isEdit ? b.status : 'OPEN';
-    document.getElementById('batchCutoffInput').value = isEdit ? b.cutoff : '2026-12-30T21:00';
-    document.getElementById('batchStartDateInput').value = isEdit && b.days[0] ? b.days[0].id : '2026-12-31';
+    document.getElementById('batchCutoffInput').value = isEdit ? b.cutoff : '2026-12-27T21:00';
+    document.getElementById('batchStartDateInput').value = isEdit && b.days[0] ? b.days[0].id : '2026-12-28';
     document.getElementById('batchStartDateInput').disabled = isEdit;
     document.getElementById('batchDayGenFields').hidden = isEdit;
+    if (!isEdit) {
+      document.getElementById('batchDayCountInput').value = '7';
+    }
     document.getElementById('batchNotesInput').value = isEdit ? (b.notes || '') : '';
 
     document.getElementById('batchModal').hidden = false;
@@ -1327,6 +1332,15 @@
   function generateDaysFromStart(startDateStr, count, defaultCap) {
     const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const weekdaySubtitles = {
+      Mon: 'Week Start',
+      Tue: 'Midweek',
+      Wed: 'Midweek',
+      Thu: 'Pre-Weekend',
+      Fri: 'Busy Day',
+      Sat: 'Main PO',
+      Sun: 'Weekend'
+    };
     const days = [];
     const base = new Date(startDateStr + 'T00:00:00Z');
     for (let i = 0; i < count; i++) {
@@ -1339,7 +1353,7 @@
         id: iso,
         short: `${wk} ${dd}`,
         full: `${wk}, ${dd} ${mon}`,
-        subtitle: i === count - 2 ? 'Main PO' : (i === count - 1 ? 'Weekend' : 'Bake Day'),
+        subtitle: weekdaySubtitles[wk] || 'Bake Day',
         maxSlots: defaultCap,
         closed: false
       });
@@ -1945,7 +1959,7 @@
           return;
         }
         const startDate = document.getElementById('batchStartDateInput').value;
-        const dayCount = Math.min(6, Math.max(2, Number(document.getElementById('batchDayCountInput').value) || 4));
+        const dayCount = Math.min(7, Math.max(1, Number(document.getElementById('batchDayCountInput').value) || 7));
         const defaultCap = Math.max(16, Number(document.getElementById('batchDefaultCapInput').value) || 48);
         const newBatch = {
           id,

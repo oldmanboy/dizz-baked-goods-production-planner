@@ -10,11 +10,11 @@ Interactive, zero-build production planning prototype for **Dizz Baked Goods**, 
 
 ## Core Modules
 
-1. **Day Slots & Order Queue (`1. Day Slots & Order Queue`)**
-   - Unscheduled incoming queue with drag-and-drop and 1-click day assignment (`Auto-Fit` / `Auto-Slot All`).
-   - Visual daily oven-slot capacity blocks with 10-segment capacity meters, overbooking alerts, and closed-day support.
+1. **Full-Week Day Slots & Order Queue (`1. Day Slots & Order Queue`)**
+   - Horizontal **Incoming Queue** strip across the top with drag-and-drop and 1-click `Mon–Sun` quick-slot assignment (`Auto-Fit` / `Auto-Slot All`).
+   - Full-width **7-column (`Mon–Sun`) oven-slot capacity board** with 10-segment capacity meters, overbooking alerts, and open/closed day toggles.
    - Highlight filtering by product line (`Roti Sisir`, `Loaf & Shokupan`, `Artisan Breads`).
-   - Bake-day product mix & tray matrix across all bake days in the active PO batch.
+   - Bake-day product mix & tray matrix across all 7 bake days in the active PO batch.
 
 2. **Kitchen Processing Board — Tentative (`2. Kitchen Processing`)**
    - Bridges `webapp` payment verification (`Verify QRIS`) into bakery kitchen execution (`Queued for Bake` &rarr; `Dough & Proofing` &rarr; `Baking & Filling` &rarr; `Packed & Ready`).
