@@ -198,3 +198,53 @@ test('full-week (Mon-Sun) batch supports 7-day stats, closed-Monday auto-slot sk
   assert.equal(Object.keys(mixBoxRow.byDay).length, 7);
   assert.ok(mixBoxRow.totalQty > 0);
 });
+
+test('Model 2 labor hours, pay, coverage badges, batch economics, and role-safe CSV work accurately', () => {
+  assert.equal(Engine.calcShiftHours('08:00', '13:30'), 5.5);
+  assert.equal(Engine.calcShiftHours('22:00', '02:00'), 4);
+
+  const staffMap = Engine.toStaffMap(Defaults.STAFF);
+  const leadPay = Engine.calcShiftPay({ staffId: 'baker', start: '06:00', end: '14:00', ongkos: 0 }, staffMap);
+  assert.equal(leadPay.hrs, 8);
+  assert.equal(leadPay.wage, 0);
+  assert.equal(leadPay.total, 0);
+
+  const asstPay = Engine.calcShiftPay({ staffId: 'sari', start: '08:00', end: '13:00', ongkos: 20000 }, staffMap);
+  assert.equal(asstPay.hrs, 5);
+  assert.equal(asstPay.wage, 60000);
+  assert.equal(asstPay.total, 80000);
+
+  // Calibrated W50: Thu 17 is Tight, Sat 19 is Short 1.3h, Sun 20 is Covered
+  const batch = Defaults.INITIAL_BATCHES[0];
+  const batchOrders = Engine.getBatchOrders(Defaults.INITIAL_ORDERS, batch.id);
+  const batchShifts = Engine.getBatchShifts(Defaults.INITIAL_SHIFTS, batch.id);
+  const labors = batch.days.map(d =>
+    Engine.getDayLaborStats(d, Engine.getDayStats(d, batchOrders, Defaults.PRODUCTS), batchShifts, staffMap, 0.28)
+  );
+  assert.equal(labors[3].coverageLabel, 'Tight');       // Thu 17
+  assert.equal(labors[5].coverageLabel, 'Short 1.3h');  // Sat 19
+  assert.equal(labors[5].coverageTone, 'berry');
+  assert.equal(labors[6].coverageLabel, 'Covered');     // Sun 20
+
+  // Closed day produces Off coverage label
+  const closedStat = Engine.getDayLaborStats({ ...batch.days[0], closed: true }, { usedSlots: 0 }, batchShifts, staffMap, 0.28);
+  assert.equal(closedStat.coverageLabel, 'Off');
+  assert.equal(closedStat.coverageTone, 'closed');
+
+  // Batch economics
+  const econ = Engine.calcBatchEconomics(batchOrders, batchShifts, Defaults.PRODUCTS, Defaults.MATERIALS, staffMap);
+  assert.ok(econ.grossRevenue > 0);
+  assert.ok(econ.bomCost > 0);
+  assert.ok(econ.laborCost > 0);
+  assert.equal(econ.estMargin, econ.grossRevenue - econ.bomCost - econ.laborCost);
+
+  // Formula-safe Timesheet CSV with Owner vs Staff column redaction
+  const evilShift = [{ batchId: 'B1', dayId: '2026-12-19', staffId: 'sari', start: '08:00', end: '13:00', ongkos: 20000, status: 'Planned', notes: '=CMD()' }];
+  const ownerCsv = Engine.buildTimesheetCsv(batch, evilShift, staffMap, true);
+  assert.match(ownerCsv, /Fee\/Hour,Ongkos,Wage Fee,Total Fee/);
+  assert.match(ownerCsv, /'=CMD\(\)/);
+
+  const staffCsv = Engine.buildTimesheetCsv(batch, evilShift, staffMap, false);
+  assert.doesNotMatch(staffCsv, /Fee\/Hour|Ongkos|Wage Fee|Total Fee/);
+  assert.match(staffCsv, /Total Hours,Status,Notes/);
+});

@@ -732,12 +732,46 @@
   const SAMPLE_CHANNELS = ['Webapp PO', 'WhatsApp', 'Instagram', 'Reseller PO'];
   const SAMPLE_FULFILLMENTS = ['Pickup (09:30)', 'Pickup (13:00)', 'GoSend Instant', 'GrabExpress'];
 
+  // Fictional demo staff roster & sample rates (zero real PII or real wages)
+  const STAFF = [
+    { id: 'baker', name: 'Baker (Lead)', role: 'Head Baker',        isLead: true,  rate: 0,     defaultOngkos: 0 },
+    { id: 'sari',  name: 'Sari (Demo)',  role: 'Kitchen Assistant', isLead: false, rate: 12000, defaultOngkos: 20000 },
+    { id: 'rani',  name: 'Rani (Demo)',  role: 'Kitchen Assistant', isLead: false, rate: 12000, defaultOngkos: 25000 },
+    { id: 'dina',  name: 'Dina (Demo)',  role: 'Packing & Filling', isLead: false, rate: 10000, defaultOngkos: 15000 }
+  ];
+
+  // Calibrated so W50 Sat 19 (54.5u) starts Short 1.3h and Thu 17 (32.2u) starts Tight
+  const INITIAL_SHIFTS = [
+    // --- BATCH-202612-W50 (Mon 14 - Sun 20) ---
+    { id: 'sh-01', batchId: 'BATCH-202612-W50', dayId: '2026-12-14', staffId: 'baker', start: '07:00', end: '13:00', ongkos: 0,     status: 'Worked',  notes: 'Monday starter & dough prep' },
+    { id: 'sh-02', batchId: 'BATCH-202612-W50', dayId: '2026-12-15', staffId: 'baker', start: '07:00', end: '14:00', ongkos: 0,     status: 'Worked',  notes: 'Midweek bake' },
+    { id: 'sh-03', batchId: 'BATCH-202612-W50', dayId: '2026-12-15', staffId: 'sari',  start: '09:00', end: '13:00', ongkos: 20000, status: 'Worked',  notes: 'Roti Sisir filling & sleeve pack' },
+    { id: 'sh-04', batchId: 'BATCH-202612-W50', dayId: '2026-12-16', staffId: 'baker', start: '07:00', end: '14:00', ongkos: 0,     status: 'Worked',  notes: 'Sourdough & babka batch' },
+    { id: 'sh-05', batchId: 'BATCH-202612-W50', dayId: '2026-12-16', staffId: 'rani',  start: '09:00', end: '13:00', ongkos: 25000, status: 'Worked',  notes: 'Cheese & sarikaya prep' },
+    { id: 'sh-06', batchId: 'BATCH-202612-W50', dayId: '2026-12-17', staffId: 'baker', start: '07:00', end: '13:00', ongkos: 0,     status: 'Planned', notes: 'Pre-weekend prep' },
+    { id: 'sh-07', batchId: 'BATCH-202612-W50', dayId: '2026-12-17', staffId: 'sari',  start: '09:00', end: '13:00', ongkos: 20000, status: 'Planned', notes: 'Shokupan & filling prep' },
+    { id: 'sh-08', batchId: 'BATCH-202612-W50', dayId: '2026-12-18', staffId: 'baker', start: '06:30', end: '14:30', ongkos: 0,     status: 'Planned', notes: 'Busy Friday bake' },
+    { id: 'sh-09', batchId: 'BATCH-202612-W50', dayId: '2026-12-18', staffId: 'sari',  start: '08:00', end: '13:00', ongkos: 20000, status: 'Planned', notes: 'Mix box assembly' },
+    { id: 'sh-10', batchId: 'BATCH-202612-W50', dayId: '2026-12-18', staffId: 'dina',  start: '10:00', end: '13:00', ongkos: 15000, status: 'Planned', notes: 'Courier dispatch & labels' },
+    { id: 'sh-11', batchId: 'BATCH-202612-W50', dayId: '2026-12-19', staffId: 'baker', start: '06:00', end: '15:00', ongkos: 0,     status: 'Planned', notes: 'Main Saturday PO bake' },
+    { id: 'sh-12', batchId: 'BATCH-202612-W50', dayId: '2026-12-19', staffId: 'sari',  start: '08:00', end: '13:00', ongkos: 20000, status: 'Planned', notes: 'Pulang diantar' },
+    { id: 'sh-13', batchId: 'BATCH-202612-W50', dayId: '2026-12-20', staffId: 'baker', start: '07:00', end: '13:00', ongkos: 0,     status: 'Planned', notes: 'Weekend bake' },
+    { id: 'sh-14', batchId: 'BATCH-202612-W50', dayId: '2026-12-20', staffId: 'dina',  start: '09:30', end: '12:30', ongkos: 15000, status: 'Planned', notes: 'Counter pickup & labels' },
+
+    // --- BATCH-202612-W51 (Early Planned Shifts) ---
+    { id: 'sh-15', batchId: 'BATCH-202612-W51', dayId: '2026-12-24', staffId: 'baker', start: '06:00', end: '15:00', ongkos: 0,     status: 'Planned', notes: 'Christmas Eve prep & hampers' },
+    { id: 'sh-16', batchId: 'BATCH-202612-W51', dayId: '2026-12-24', staffId: 'sari',  start: '08:00', end: '14:00', ongkos: 20000, status: 'Planned', notes: 'Mix box ribbon & labels' },
+    { id: 'sh-17', batchId: 'BATCH-202612-W51', dayId: '2026-12-25', staffId: 'baker', start: '07:00', end: '13:00', ongkos: 0,     status: 'Planned', notes: 'Holiday morning bake' }
+  ];
+
   const Defaults = {
     STAGES,
     MATERIALS,
     PRODUCTS,
     INITIAL_BATCHES,
     INITIAL_ORDERS,
+    STAFF,
+    INITIAL_SHIFTS,
     SAMPLE_CUSTOMERS,
     SAMPLE_CHANNELS,
     SAMPLE_FULFILLMENTS

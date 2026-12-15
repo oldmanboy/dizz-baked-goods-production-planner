@@ -28,6 +28,11 @@ Interactive, zero-build production planning prototype for **Dizz Baked Goods**, 
    - Inline editable **On-Hand Stock** inputs and **Edit BOM** per SKU to test purchase restock alerts and copy a formatted WhatsApp restock list.
    - Formula-injection-safe CSV export (`sanitizeForSpreadsheet`) and full JSON snapshot export/import.
 
+4. **Team Shifts & Hours — Model 2 (`4. Team Shifts & Hours`)**
+   - Keeps fixed daily oven-slot limits intact on Tab 1 while surfacing clickable **Labor Coverage Badges** (`Covered`, `Tight`, `Short Xh`, `Off`) comparing staffed hours against recommended hours per scheduled slot (`0.28h/slot` default, editable).
+   - **Kitchen Timesheet Log**: Tracks `Tanggal`, `Nama`, `Start`, `End`, `Total Hrs`, `Fee/hr`, `Ongkos` (transport), `Total Fee`, `Planned`/`Worked` status, and `Notes`, with formula-safe CSV export matching Dizz's timesheet sheets.
+   - **Owner / Staff Role View Toggle**: Mirrors `order-recap`'s `OWNER_PASSCODE` split by masking hourly rates, Ongkos, payroll totals, and batch margin when switched to Staff View (including redacted Staff View CSV exports).
+
 ---
 
 ## Local Development & Testing

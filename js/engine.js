@@ -427,6 +427,212 @@
     return rows.join('\n');
   }
 
+  function toStaffMap(staffOrMap) {
+    if (staffOrMap && !Array.isArray(staffOrMap)) return staffOrMap;
+    const map = Object.create(null);
+    for (const s of staffOrMap || []) {
+      map[s.id] = s;
+    }
+    return map;
+  }
+
+  function calcShiftHours(start, end) {
+    if (!start || !end) return 0;
+    const [sh, sm] = String(start).split(':').map(Number);
+    const [eh, em] = String(end).split(':').map(Number);
+    if (!Number.isFinite(sh) || !Number.isFinite(sm) || !Number.isFinite(eh) || !Number.isFinite(em)) {
+      return 0;
+    }
+    let mins = (eh * 60 + em) - (sh * 60 + sm);
+    if (mins < 0) mins += 24 * 60;
+    return Math.round((mins / 60) * 100) / 100;
+  }
+
+  function calcShiftPay(shift, staffOrMap) {
+    const staffMap = toStaffMap(staffOrMap);
+    const member = staffMap[shift.staffId];
+    const hrs = calcShiftHours(shift.start, shift.end);
+    const rate = member && !member.isLead ? Math.max(0, Number(member.rate) || 0) : 0;
+    const wage = Math.round(hrs * rate);
+    const ongkos = Math.max(0, Number(shift.ongkos) || 0);
+    return {
+      hrs,
+      rate,
+      wage,
+      ongkos,
+      total: wage + ongkos
+    };
+  }
+
+  function getBatchShifts(shifts, batchId) {
+    return (shifts || []).filter(s => s.batchId === batchId);
+  }
+
+  function getDayLaborStats(day, daySlotStats, batchShifts, staffOrMap, recHoursPerSlot) {
+    const staffMap = toStaffMap(staffOrMap);
+    const recRate = Number(recHoursPerSlot) > 0 ? Number(recHoursPerSlot) : 0.28;
+    const dayShifts = (batchShifts || []).filter(s => s.dayId === day.id);
+
+    let totalHours = 0;
+    let loggedHours = 0;
+    let plannedHours = 0;
+    let assistantHours = 0;
+    let laborCost = 0;
+    const distinctStaff = new Set();
+
+    for (const sh of dayShifts) {
+      const pay = calcShiftPay(sh, staffMap);
+      totalHours += pay.hrs;
+      laborCost += pay.total;
+      if (sh.status === 'Worked') loggedHours += pay.hrs;
+      else plannedHours += pay.hrs;
+
+      const member = staffMap[sh.staffId];
+      if (member && !member.isLead) {
+        assistantHours += pay.hrs;
+      }
+      if (sh.staffId) distinctStaff.add(sh.staffId);
+    }
+
+    totalHours = Math.round(totalHours * 10) / 10;
+    loggedHours = Math.round(loggedHours * 10) / 10;
+    plannedHours = Math.round(plannedHours * 10) / 10;
+    assistantHours = Math.round(assistantHours * 10) / 10;
+
+    const usedSlots = daySlotStats ? (Number(daySlotStats.usedSlots) || 0) : 0;
+    const recHours = day.closed ? 0 : Math.round(usedSlots * recRate * 10) / 10;
+    const hoursDelta = Math.round((totalHours - recHours) * 10) / 10;
+
+    let coverageTone = 'sage';
+    let coverageLabel = 'Covered';
+    if (day.closed) {
+      coverageTone = 'closed';
+      coverageLabel = 'Off';
+    } else if (recHours <= 0) {
+      coverageTone = 'sage';
+      coverageLabel = 'Idle';
+    } else if (hoursDelta < 0) {
+      coverageTone = 'berry';
+      coverageLabel = `Short ${Math.abs(hoursDelta).toFixed(1)}h`;
+    } else if (hoursDelta <= 1.5) {
+      coverageTone = 'amber';
+      coverageLabel = 'Tight';
+    }
+
+    return {
+      day,
+      shifts: dayShifts,
+      staffCount: distinctStaff.size,
+      totalHours,
+      loggedHours,
+      plannedHours,
+      assistantHours,
+      laborCost: Math.round(laborCost),
+      recHours,
+      hoursDelta,
+      coverageTone,
+      coverageLabel
+    };
+  }
+
+  function calcBatchEconomics(batchOrders, batchShifts, productsOrMap, materials, staffOrMap) {
+    const productMap = toProductMap(productsOrMap);
+    const staffMap = toStaffMap(staffOrMap);
+    const scheduled = (batchOrders || []).filter(o => Boolean(o.dayId));
+
+    let grossRevenue = 0;
+    let totalSlots = 0;
+    for (const o of scheduled) {
+      const stats = calcOrder(o, productMap);
+      grossRevenue += stats.total;
+      totalSlots += stats.slots;
+    }
+
+    const bom = calcBomForOrders(scheduled, productMap, materials);
+
+    let laborCost = 0;
+    let totalHours = 0;
+    let loggedHours = 0;
+    for (const sh of batchShifts || []) {
+      const pay = calcShiftPay(sh, staffMap);
+      laborCost += pay.total;
+      totalHours += pay.hrs;
+      if (sh.status === 'Worked') loggedHours += pay.hrs;
+    }
+
+    totalHours = Math.round(totalHours * 10) / 10;
+    loggedHours = Math.round(loggedHours * 10) / 10;
+    totalSlots = Math.round(totalSlots * 100) / 100;
+    const bomCost = bom.totalEstCost;
+    laborCost = Math.round(laborCost);
+
+    return {
+      grossRevenue: Math.round(grossRevenue),
+      bomCost,
+      laborCost,
+      estMargin: Math.round(grossRevenue - bomCost - laborCost),
+      totalHours,
+      loggedHours,
+      totalSlots
+    };
+  }
+
+  function buildTimesheetCsv(batch, batchShifts, staffOrMap, includeRates) {
+    const staffMap = toStaffMap(staffOrMap);
+    const dayMap = Object.create(null);
+    for (const d of (batch && batch.days) || []) {
+      dayMap[d.id] = d;
+    }
+
+    const headers = includeRates
+      ? ['Batch ID', 'Tanggal', 'Nama', 'Role', 'Start Time', 'End Time', 'Total Hours', 'Fee/Hour', 'Ongkos', 'Wage Fee', 'Total Fee', 'Status', 'Notes']
+      : ['Batch ID', 'Tanggal', 'Nama', 'Role', 'Start Time', 'End Time', 'Total Hours', 'Status', 'Notes'];
+
+    const rows = [headers.map(csvCell).join(',')];
+
+    for (const sh of batchShifts || []) {
+      const member = staffMap[sh.staffId];
+      const pay = calcShiftPay(sh, staffMap);
+      const dayLabel = dayMap[sh.dayId] ? dayMap[sh.dayId].id : (sh.dayId || '');
+      const baseCols = [
+        sh.batchId || (batch ? batch.id : ''),
+        dayLabel,
+        member ? member.name : sh.staffId,
+        member ? member.role : '',
+        sh.start || '',
+        sh.end || '',
+        pay.hrs.toFixed(2)
+      ];
+      const fullCols = includeRates
+        ? [...baseCols, pay.rate, pay.ongkos, pay.wage, pay.total, sh.status || 'Planned', sh.notes || '']
+        : [...baseCols, sh.status || 'Planned', sh.notes || ''];
+      rows.push(fullCols.map(csvCell).join(','));
+    }
+
+    return rows.join('\n');
+  }
+
+  function buildStaffingWhatsAppText(batch, dayLaborList, staffOrMap) {
+    const staffMap = toStaffMap(staffOrMap);
+    const lines = (dayLaborList || []).map(dl => {
+      if (dl.day.closed) return `• ${dl.day.short}: Off / Closed`;
+      const roster = dl.shifts.length > 0
+        ? dl.shifts.map(sh => {
+            const m = staffMap[sh.staffId];
+            return `${m ? m.name.split(' ')[0] : sh.staffId} (${sh.start}-${sh.end})`;
+          }).join(', ')
+        : 'No shifts scheduled';
+      return `• ${dl.day.short} [${dl.coverageLabel}, ${dl.totalHours.toFixed(1)}/${dl.recHours.toFixed(1)}h]: ${roster}`;
+    });
+
+    return [
+      `*Dizz Baked Goods — Weekly Team Schedule*`,
+      `Batch: ${batch.id} (${batch.title})`,
+      ``,
+      ...lines
+    ].join('\n');
+  }
+
   const Engine = {
     escHtml,
     formatIDR,
@@ -443,7 +649,15 @@
     calcKitchenPrepSheet,
     buildOrderWhatsAppText,
     buildRestockWhatsAppText,
-    buildBatchOrdersCsv
+    buildBatchOrdersCsv,
+    toStaffMap,
+    calcShiftHours,
+    calcShiftPay,
+    getBatchShifts,
+    getDayLaborStats,
+    calcBatchEconomics,
+    buildTimesheetCsv,
+    buildStaffingWhatsAppText
   };
 
   global.DizzPlanner = global.DizzPlanner || {};

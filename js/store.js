@@ -12,8 +12,9 @@
   }
 
   function createInitialState(defaults) {
+    const cfg = global.DIZZ_PLANNER_CONFIG || {};
     return {
-      schemaVersion: (global.DIZZ_PLANNER_CONFIG && global.DIZZ_PLANNER_CONFIG.SCHEMA_VERSION) || 2,
+      schemaVersion: cfg.SCHEMA_VERSION || 3,
       activeTab: 'slots',
       activeBatchId: defaults.INITIAL_BATCHES[0].id,
       lineFilter: 'ALL',
@@ -24,12 +25,19 @@
       bomScope: 'ALL_SCHEDULED',
       bomCategory: 'ALL',
       bomIncludeQueue: false,
+      laborDay: 'ALL',
+      laborStaff: 'ALL',
+      ownerView: true,
+      recHoursPerSlot: cfg.REC_HOURS_PER_SLOT || 0.28,
       checkedPrepIds: [],
       nextSeq: 125,
+      nextShiftSeq: 20,
       batches: clone(defaults.INITIAL_BATCHES),
       orders: clone(defaults.INITIAL_ORDERS),
       materials: clone(defaults.MATERIALS),
-      products: clone(defaults.PRODUCTS)
+      products: clone(defaults.PRODUCTS),
+      staff: clone(defaults.STAFF || []),
+      shifts: clone(defaults.INITIAL_SHIFTS || [])
     };
   }
 
@@ -42,13 +50,15 @@
       parsed.batches.length > 0 &&
       Array.isArray(parsed.orders) &&
       Array.isArray(parsed.materials) &&
-      Array.isArray(parsed.products)
+      Array.isArray(parsed.products) &&
+      Array.isArray(parsed.staff) &&
+      Array.isArray(parsed.shifts)
     );
   }
 
   function createStore(defaults, config) {
     const storageKey = (config && config.STORAGE_KEY) || 'dizz_production_planner_v1';
-    const schemaVersion = (config && config.SCHEMA_VERSION) || 1;
+    const schemaVersion = (config && config.SCHEMA_VERSION) || 3;
 
     function load() {
       try {

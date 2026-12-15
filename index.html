@@ -112,6 +112,21 @@
             <span>3. Batches &amp; Materials (BOM)</span>
             <span id="navShortageBadge" class="nav-badge">0</span>
           </button>
+
+          <button
+            type="button"
+            id="tab-labor"
+            role="tab"
+            aria-selected="false"
+            aria-controls="view-labor"
+            data-tab="labor"
+            tabindex="-1"
+            class="nav-pill"
+          >
+            <i data-lucide="clock-3" width="15" height="15" aria-hidden="true"></i>
+            <span>4. Team Shifts &amp; Hours</span>
+            <span id="navLaborBadge" class="nav-badge">0</span>
+          </button>
         </nav>
       </div>
     </header>
@@ -307,6 +322,75 @@
               <div id="recipeBomAccordion" style="display:flex;flex-direction:column;gap:0.55rem;"></div>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: TEAM SHIFTS & HOURS (MODEL 2) -->
+      <section id="view-labor" role="tabpanel" aria-labelledby="tab-labor" class="view-section view-enter" hidden>
+        <div class="bakery-card-warm context-banner">
+          <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:0.75rem;">
+            <div>
+              <h2 class="section-heading">Team Shifts, Hours &amp; Labor Cost</h2>
+              <p id="laborBannerSub" class="section-sub">Fixed oven slot caps with labor coverage tracking and Google Sheet-compatible timesheet export.</p>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.45rem;">
+              <label class="benchmark-inline" for="recHoursInput" title="Recommended staff hours per scheduled oven slot">
+                <span>Hrs / Oven Slot</span>
+                <input id="recHoursInput" type="number" min="0.05" max="1" step="0.02" value="0.28" class="benchmark-input font-mono tabular-nums" />
+              </label>
+              <button id="btnToggleRoleView" type="button" class="btn btn-secondary btn-sm"></button>
+              <button id="btnAddShift" type="button" class="btn btn-primary btn-sm">
+                <i data-lucide="plus" width="14" height="14" aria-hidden="true"></i>
+                <span>Add Shift</span>
+              </button>
+              <button id="btnManageStaff" type="button" class="btn btn-soft btn-sm">
+                <i data-lucide="users" width="14" height="14" aria-hidden="true"></i>
+                <span>Manage Team</span>
+              </button>
+              <button id="btnCopyStaffWa" type="button" class="btn btn-secondary btn-sm">
+                <i data-lucide="copy" width="14" height="14" aria-hidden="true"></i>
+                <span>Copy Roster</span>
+              </button>
+              <button id="btnExportTimesheetCsv" type="button" class="btn btn-secondary btn-sm">
+                <i data-lucide="file-spreadsheet" width="14" height="14" aria-hidden="true"></i>
+                <span>Export Timesheet CSV</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="laborKpiGrid" class="kpi-grid" aria-label="Team hours and batch labor economics"></div>
+
+        <div class="bakery-card panel-card">
+          <div class="panel-header">
+            <div>
+              <h3 class="section-heading">7-Day Oven Slots vs. Labor Coverage (Mon&ndash;Sun)</h3>
+              <p class="section-sub">Fixed oven limits stay unchanged; click any day card to filter the Timesheet Log below.</p>
+            </div>
+            <button id="btnClearLaborDay" type="button" class="btn-link">Show All Days</button>
+          </div>
+          <div id="laborDayGrid" class="labor-day-grid"></div>
+        </div>
+
+        <div class="bakery-card panel-card">
+          <div class="panel-header">
+            <div>
+              <h3 class="section-heading">Kitchen Timesheet Log</h3>
+              <p class="section-sub">Aligned with Dizz&rsquo;s assistant timesheet columns (Tanggal, Nama, Start, End, Hrs, Fee/hr, Ongkos, Total Fee).</p>
+            </div>
+            <div id="laborFilterPills" class="pill-strip custom-scroll" aria-label="Filter timesheet by day or team member"></div>
+          </div>
+          <div id="timesheetTableWrap" class="table-scroll custom-scroll"></div>
+        </div>
+
+        <div class="bakery-card panel-card">
+          <div class="panel-header">
+            <div>
+              <h3 class="section-heading">Weekly Per-Person Summary</h3>
+              <p class="section-sub">Total scheduled &amp; worked hours, transport allowance (Ongkos), and weekly payout.</p>
+            </div>
+          </div>
+          <div id="staffSummaryGrid" class="staff-summary-grid"></div>
         </div>
       </section>
     </main>
@@ -512,6 +596,125 @@
           <button type="submit" id="submitBatchBtn" class="btn btn-primary">Create Batch</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL 5: LOG / EDIT SHIFT -->
+  <div id="shiftModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shiftModalTitle" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h2 id="shiftModalTitle" class="modal-title">Log / Edit Kitchen Shift</h2>
+          <p class="section-sub">Updates day staffing coverage, timesheet hours, and batch labor cost immediately.</p>
+        </div>
+        <button id="closeShiftModal" type="button" class="btn btn-secondary btn-icon" aria-label="Close shift modal">
+          <i data-lucide="x" width="16" height="16" aria-hidden="true"></i>
+        </button>
+      </div>
+      <form id="shiftForm">
+        <div class="modal-body custom-scroll">
+          <div class="modal-grid-2">
+            <div class="field-group">
+              <label for="sfStaff" class="field-label">Team Member</label>
+              <select id="sfStaff" class="input-control"></select>
+            </div>
+            <div class="field-group">
+              <label for="sfDay" class="field-label">Bake Day</label>
+              <select id="sfDay" class="input-control"></select>
+            </div>
+          </div>
+
+          <div class="modal-grid-2">
+            <div class="field-group">
+              <label for="sfStart" class="field-label">Start Time</label>
+              <input id="sfStart" type="time" required class="input-control font-mono" />
+            </div>
+            <div class="field-group">
+              <label for="sfEnd" class="field-label">End Time</label>
+              <input id="sfEnd" type="time" required class="input-control font-mono" />
+            </div>
+          </div>
+
+          <div class="modal-grid-2">
+            <div class="field-group">
+              <label for="sfOngkos" class="field-label">Ongkos / Transport (Rp)</label>
+              <input id="sfOngkos" type="number" min="0" step="5000" class="input-control font-mono tabular-nums" />
+            </div>
+            <div class="field-group">
+              <label for="sfStatus" class="field-label">Status</label>
+              <select id="sfStatus" class="input-control">
+                <option value="Planned">Planned Shift</option>
+                <option value="Worked">Worked / Logged</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="order-total-bar">
+            <span class="field-label">Calculated Shift Duration &amp; Fee</span>
+            <strong id="sfPreview" class="font-mono tabular-nums">0.0 hrs</strong>
+          </div>
+
+          <div class="field-group">
+            <label for="sfNotes" class="field-label">Notes</label>
+            <input id="sfNotes" type="text" placeholder="e.g. Roti Sisir filling, pulang diantar" class="input-control" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="btnDeleteShift" type="button" class="btn btn-danger-soft btn-sm" hidden>Delete Shift</button>
+          <div class="modal-footer-right">
+            <button id="cancelShiftModal" type="button" class="btn btn-secondary">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Shift</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 6: MANAGE TEAM ROSTER -->
+  <div id="staffModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="staffModalTitle" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h2 id="staffModalTitle" class="modal-title">Manage Demo Kitchen Team</h2>
+          <p class="section-sub">Edit demo hourly rates &amp; default Ongkos (hidden in Staff View) or add a demo helper.</p>
+        </div>
+        <button id="closeStaffModal" type="button" class="btn btn-secondary btn-icon" aria-label="Close team modal">
+          <i data-lucide="x" width="16" height="16" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="modal-body custom-scroll">
+        <div id="staffListWrap" style="display:flex;flex-direction:column;gap:0.65rem;"></div>
+
+        <form id="addStaffForm" style="padding-top:0.8rem;border-top:1px solid var(--oat-dark);display:flex;flex-direction:column;gap:0.75rem;">
+          <strong style="font-size:0.84rem;">Add Demo Team Member</strong>
+          <div class="modal-grid-2">
+            <div class="field-group">
+              <label for="newStaffName" class="field-label">Name (Demo)</label>
+              <input id="newStaffName" type="text" required placeholder="e.g. Maya (Demo)" class="input-control input-control-sm" />
+            </div>
+            <div class="field-group">
+              <label for="newStaffRole" class="field-label">Role</label>
+              <input id="newStaffRole" type="text" required value="Kitchen Assistant" class="input-control input-control-sm" />
+            </div>
+          </div>
+          <div class="modal-grid-2">
+            <div class="field-group">
+              <label for="newStaffRate" class="field-label">Sample Rate / hr (Rp)</label>
+              <input id="newStaffRate" type="number" min="0" step="1000" value="12000" class="input-control input-control-sm font-mono tabular-nums" />
+            </div>
+            <div class="field-group">
+              <label for="newStaffOngkos" class="field-label">Default Ongkos (Rp)</label>
+              <input id="newStaffOngkos" type="number" min="0" step="5000" value="20000" class="input-control input-control-sm font-mono tabular-nums" />
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;">
+            <button type="submit" class="btn btn-primary btn-sm">Add Team Member</button>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button id="doneStaffModal" type="button" class="btn btn-primary btn-sm" style="margin-left:auto;">Done</button>
+      </div>
     </div>
   </div>
 

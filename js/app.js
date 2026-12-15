@@ -13,6 +13,7 @@
   let state = store.load();
   let activeOrderCode = null;
   let editingRecipeProductId = null;
+  let editingShiftId = null;
   let openRecipeIds = new Set();
   let batchModalMode = 'create'; // 'create' | 'edit'
   let draggedOrderCode = null;
@@ -69,6 +70,10 @@
     const map = Object.create(null);
     for (const m of state.materials) map[m.id] = m;
     return map;
+  }
+
+  function getStaffMap() {
+    return Engine.toStaffMap(state.staff);
   }
 
   function statusTone(status) {
@@ -128,6 +133,7 @@
     state.activeBatchId = batchId;
     state.kitchenDay = 'ALL';
     state.bomScope = 'ALL_SCHEDULED';
+    state.laborDay = 'ALL';
     persist();
     render();
     const b = getActiveBatch();
@@ -314,10 +320,28 @@
     const unschedSlots = unscheduled.reduce((s, o) => s + Engine.calcOrder(o, productMap).slots, 0);
     const wipPcs = activeWip.reduce((s, o) => s + Engine.calcOrder(o, productMap).pcs, 0);
 
+    const batchShifts = Engine.getBatchShifts(state.shifts, batch.id);
+    const staffMap = getStaffMap();
+    const dayLabors = batch.days.map(d => {
+      const slotSt = Engine.getDayStats(d, batchOrders, productMap);
+      return Engine.getDayLaborStats(d, slotSt, batchShifts, staffMap, state.recHoursPerSlot);
+    });
+    const understaffedCount = dayLabors.filter(dl => !dl.day.closed && dl.hoursDelta < 0).length;
+
     // Nav badges
     document.getElementById('navQueueBadge').textContent = String(unscheduled.length);
     document.getElementById('navKitchenBadge').textContent = String(scheduled.length);
     document.getElementById('navShortageBadge').textContent = String(bomResult.shortages.length);
+    const laborBadge = document.getElementById('navLaborBadge');
+    const laborTabBtn = document.getElementById('tab-labor');
+    if (laborBadge) {
+      laborBadge.textContent = understaffedCount > 0 ? `${understaffedCount} short` : String(batchShifts.length);
+    }
+    if (laborTabBtn) {
+      laborTabBtn.title = understaffedCount > 0
+        ? `${understaffedCount} understaffed bake day(s) in ${batch.id}`
+        : `${batchShifts.length} shifts scheduled in ${batch.id}`;
+    }
 
     const cards = [
       {
@@ -373,7 +397,7 @@
   }
 
   function renderTabs() {
-    const views = ['slots', 'kitchen', 'bom'];
+    const views = ['slots', 'kitchen', 'bom', 'labor'];
     document.querySelectorAll('.nav-pill[data-tab]').forEach(btn => {
       const active = btn.dataset.tab === state.activeTab;
       btn.classList.toggle('active', active);
@@ -507,10 +531,13 @@
     }
 
     // Visual Day Slot Columns
+    const batchShifts = Engine.getBatchShifts(state.shifts, batch.id);
+    const staffMap = getStaffMap();
     const gridEl = document.getElementById('daySlotsGrid');
     gridEl.style.setProperty('--day-cols', String(Math.max(1, batch.days.length)));
     gridEl.innerHTML = batch.days.map(d => {
       const st = Engine.getDayStats(d, batchOrders, productMap);
+      const labor = Engine.getDayLaborStats(d, st, batchShifts, staffMap, state.recHoursPerSlot);
       const filledCells = Math.min(10, Math.round(st.pct / 10));
       const meterCells = Array.from({ length: 10 }, (_, idx) => {
         const isFilled = idx < filledCells;
@@ -576,6 +603,14 @@
               `;
             }).join('')}
           </div>
+
+          <button type="button"
+            data-labor-day="${Engine.escHtml(d.id)}"
+            title="${Engine.escHtml(`${labor.staffCount} staff · ${labor.totalHours.toFixed(1)}h staffed vs ${labor.recHours.toFixed(1)}h recommended`)}"
+            class="day-labor-bar">
+            <span class="tabular-nums">${labor.staffCount}p &middot; ${labor.totalHours.toFixed(1)}h</span>
+            <span class="status-pill tone-${labor.coverageTone}">${Engine.escHtml(labor.coverageLabel)}</span>
+          </button>
 
           <div class="day-col-foot">
             <button type="button" data-bom-day="${Engine.escHtml(d.id)}" class="btn btn-secondary btn-sm">BOM</button>
@@ -1109,11 +1144,329 @@
     }).join('');
   }
 
+  // --- Tab 4: Team Shifts & Hours (Model 2) ---
+  function renderLaborTab() {
+    const batch = getActiveBatch();
+    const productMap = getProductMap();
+    const staffMap = getStaffMap();
+    const batchOrders = Engine.getBatchOrders(state.orders, batch.id);
+    const batchShifts = Engine.getBatchShifts(state.shifts, batch.id);
+    const dayMap = Object.create(null);
+    for (const d of batch.days) dayMap[d.id] = d;
+
+    const daySummaries = batch.days.map(d => {
+      const slotSt = Engine.getDayStats(d, batchOrders, productMap);
+      const labor = Engine.getDayLaborStats(d, slotSt, batchShifts, staffMap, state.recHoursPerSlot);
+      return { slotSt, labor };
+    });
+
+    const econ = Engine.calcBatchEconomics(batchOrders, batchShifts, productMap, state.materials, staffMap);
+    const understaffed = daySummaries.filter(x => !x.labor.day.closed && x.labor.hoursDelta < 0);
+
+    document.getElementById('laborBannerSub').textContent =
+      `${batch.id} (${batch.title}) — Fixed oven slot limits with labor coverage tracking (${state.recHoursPerSlot}h / slot).`;
+    document.getElementById('recHoursInput').value = String(state.recHoursPerSlot);
+
+    const roleBtn = document.getElementById('btnToggleRoleView');
+    if (state.ownerView) {
+      roleBtn.className = 'btn btn-soft btn-sm';
+      roleBtn.textContent = 'Owner View: Rates Visible';
+    } else {
+      roleBtn.className = 'btn btn-amber btn-sm';
+      roleBtn.textContent = 'Staff View: Payroll Hidden';
+    }
+
+    const kpiCards = [
+      {
+        title: 'Weekly Staff Hours',
+        value: `${econ.totalHours.toFixed(1)}h`,
+        unit: `${econ.loggedHours.toFixed(1)}h worked`,
+        sub: `${batchShifts.length} shift(s) across ${batch.id}`,
+        dot: 'dot-caramel'
+      },
+      {
+        title: 'Understaffed Bake Days',
+        value: String(understaffed.length),
+        unit: understaffed.length === 1 ? 'day short' : 'days short',
+        sub: understaffed.length > 0
+          ? `Short: ${understaffed.map(u => `${u.labor.day.short} (${u.labor.coverageLabel})`).join(', ')}`
+          : 'All open days meet hour benchmark',
+        dot: understaffed.length > 0 ? 'dot-berry' : 'dot-sage'
+      },
+      {
+        title: 'Est. Labor + Ongkos',
+        value: state.ownerView ? Engine.formatIDR(econ.laborCost) : 'Hidden',
+        unit: state.ownerView ? 'batch labor' : 'Owner only',
+        sub: state.ownerView ? 'Demo hourly fees + transport allowances' : 'Switch to Owner View to view payroll',
+        dot: 'dot-amber'
+      },
+      {
+        title: state.ownerView ? 'Est. Batch Margin' : 'Hours / Oven Slot',
+        value: state.ownerView
+          ? Engine.formatIDR(econ.estMargin)
+          : `${econ.totalSlots > 0 ? (econ.totalHours / econ.totalSlots).toFixed(2) : '0.00'}h/u`,
+        unit: state.ownerView ? 'Rev − BOM − Labor' : 'team efficiency',
+        sub: state.ownerView
+          ? `Rev ${Engine.formatIDR(econ.grossRevenue)} · BOM ${Engine.formatIDR(econ.bomCost)}`
+          : `${econ.totalSlots.toFixed(1)} scheduled oven slots`,
+        dot: econ.estMargin >= 0 ? 'dot-sage' : 'dot-berry'
+      }
+    ];
+
+    document.getElementById('laborKpiGrid').innerHTML = kpiCards.map(c => `
+      <div class="bakery-card kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">${Engine.escHtml(c.title)}</span>
+          <span class="kpi-dot ${c.dot}" aria-hidden="true"></span>
+        </div>
+        <div class="kpi-value-row">
+          <span class="kpi-value tabular-nums">${Engine.escHtml(c.value)}</span>
+          <span class="kpi-unit">${Engine.escHtml(c.unit)}</span>
+        </div>
+        <div class="kpi-sub">${Engine.escHtml(c.sub)}</div>
+      </div>
+    `).join('');
+
+    // 7-day Fixed Cap + Labor Coverage strip
+    const laborGrid = document.getElementById('laborDayGrid');
+    laborGrid.style.setProperty('--day-cols', String(Math.max(1, batch.days.length)));
+    laborGrid.innerHTML = daySummaries.map(({ slotSt, labor }) => {
+      const selected = state.laborDay === labor.day.id;
+      const barPct = Math.min(100, slotSt.pct);
+      const barColor = slotSt.loadTone === 'berry' ? 'var(--berry)' : (slotSt.loadTone === 'amber' ? 'var(--brioche)' : 'var(--sage)');
+      return `
+        <button type="button" data-labor-select-day="${Engine.escHtml(labor.day.id)}"
+          class="labor-day-card ${selected ? 'is-selected' : ''}">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.35rem;">
+            <strong style="font-size:0.84rem;">${Engine.escHtml(labor.day.short)}</strong>
+            <span class="font-mono text-muted tabular-nums" style="font-size:0.74rem;">${slotSt.usedSlots.toFixed(0)}/${slotSt.maxSlots}u</span>
+          </div>
+          <div class="labor-meter">
+            <div class="labor-meter-fill" style="width:${barPct}%;background:${barColor};"></div>
+          </div>
+          <div class="text-muted tabular-nums" style="font-size:0.74rem;">
+            ${labor.day.closed ? 'Day Closed' : `${labor.totalHours.toFixed(1)}h / ${labor.recHours.toFixed(1)}h rec`}
+          </div>
+          <div>
+            <span class="status-pill tone-${labor.coverageTone}">${Engine.escHtml(labor.coverageLabel)}</span>
+          </div>
+        </button>
+      `;
+    }).join('');
+
+    // Filter pills (All Days + Staff)
+    document.getElementById('laborFilterPills').innerHTML = `
+      <button type="button" data-labor-filter-day="ALL"
+        class="filter-pill ${state.laborDay === 'ALL' ? 'active' : ''}">
+        All Days (${batchShifts.length})
+      </button>
+      ${state.staff.map(st => `
+        <button type="button" data-labor-filter-staff="${Engine.escHtml(st.id)}"
+          class="filter-pill is-soft ${state.laborStaff === st.id ? 'active' : ''}">
+          ${Engine.escHtml(st.name.split(' ')[0])}
+        </button>
+      `).join('')}
+    `;
+
+    // Filtered Timesheet Table
+    const filteredShifts = batchShifts.filter(sh => {
+      if (state.laborDay !== 'ALL' && sh.dayId !== state.laborDay) return false;
+      if (state.laborStaff !== 'ALL' && sh.staffId !== state.laborStaff) return false;
+      return true;
+    }).sort((a, b) => (a.dayId || '').localeCompare(b.dayId || '') || (a.start || '').localeCompare(b.start || ''));
+
+    const tsWrap = document.getElementById('timesheetTableWrap');
+    if (filteredShifts.length === 0) {
+      tsWrap.innerHTML = `<div class="empty-drop-box">No shifts match the current filter. Click <strong>Add Shift</strong> above to log a shift.</div>`;
+    } else {
+      tsWrap.innerHTML = `
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Tanggal</th>
+              <th scope="col">Nama</th>
+              <th scope="col">Start</th>
+              <th scope="col">End</th>
+              <th scope="col" class="text-right">Total Hrs</th>
+              <th scope="col" class="text-right">Fee/hr</th>
+              <th scope="col" class="text-right">Ongkos</th>
+              <th scope="col" class="text-right">Total Fee</th>
+              <th scope="col">Status</th>
+              <th scope="col">Notes</th>
+              <th scope="col" class="text-right">Edit</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filteredShifts.map(sh => {
+              const member = staffMap[sh.staffId];
+              const d = dayMap[sh.dayId];
+              const pay = Engine.calcShiftPay(sh, staffMap);
+              const isWorked = sh.status === 'Worked';
+              return `
+                <tr>
+                  <td><strong>${d ? Engine.escHtml(d.short) : Engine.escHtml(sh.dayId)}</strong></td>
+                  <td>
+                    <button type="button" data-edit-shift="${Engine.escHtml(sh.id)}" class="order-title-btn">
+                      <strong>${Engine.escHtml(member ? member.name : sh.staffId)}</strong>
+                      <span class="order-meta-line">${Engine.escHtml(member ? member.role : '')}</span>
+                    </button>
+                  </td>
+                  <td class="font-mono tabular-nums">${Engine.escHtml(sh.start)}</td>
+                  <td class="font-mono tabular-nums">${Engine.escHtml(sh.end)}</td>
+                  <td class="text-right font-mono tabular-nums"><strong>${pay.hrs.toFixed(1)}h</strong></td>
+                  <td class="text-right font-mono tabular-nums text-muted">
+                    ${state.ownerView ? (member && member.isLead ? 'Lead' : Engine.formatIDR(pay.rate)) : '••••'}
+                  </td>
+                  <td class="text-right font-mono tabular-nums text-muted">
+                    ${state.ownerView ? Engine.formatIDR(pay.ongkos) : '••••'}
+                  </td>
+                  <td class="text-right font-mono tabular-nums">
+                    <strong>${state.ownerView ? (member && member.isLead ? '—' : Engine.formatIDR(pay.total)) : 'Hidden'}</strong>
+                  </td>
+                  <td>
+                    <button type="button" data-toggle-shift-status="${Engine.escHtml(sh.id)}"
+                      class="status-pill ${isWorked ? 'tone-sage' : 'tone-amber'}" style="cursor:pointer;">
+                      ${Engine.escHtml(sh.status || 'Planned')}
+                    </button>
+                  </td>
+                  <td class="text-muted">${Engine.escHtml(sh.notes || '—')}</td>
+                  <td class="text-right">
+                    <button type="button" data-edit-shift="${Engine.escHtml(sh.id)}" class="btn btn-secondary btn-sm">Edit</button>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    // Weekly Per-Person Summary Cards
+    document.getElementById('staffSummaryGrid').innerHTML = state.staff.map(st => {
+      const personShifts = batchShifts.filter(sh => sh.staffId === st.id);
+      let hrs = 0;
+      let workedHrs = 0;
+      let ongkos = 0;
+      let payout = 0;
+      for (const sh of personShifts) {
+        const pay = Engine.calcShiftPay(sh, staffMap);
+        hrs += pay.hrs;
+        ongkos += pay.ongkos;
+        payout += pay.total;
+        if (sh.status === 'Worked') workedHrs += pay.hrs;
+      }
+      return `
+        <div class="staff-summary-card">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:0.5rem;">
+            <div>
+              <strong style="font-size:0.9rem;">${Engine.escHtml(st.name)}</strong>
+              <div class="text-muted" style="font-size:0.74rem;">${Engine.escHtml(st.role)}</div>
+            </div>
+            <span class="slot-chip tabular-nums">${personShifts.length} ${personShifts.length === 1 ? 'shift' : 'shifts'}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:0.8rem;" class="tabular-nums">
+            <span class="text-muted">Weekly Hours</span>
+            <strong>${hrs.toFixed(1)}h (${workedHrs.toFixed(1)}h worked)</strong>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:0.8rem;" class="tabular-nums">
+            <span class="text-muted">${state.ownerView ? 'Ongkos & Payout' : 'Payroll'}</span>
+            <strong class="font-mono">${state.ownerView ? (st.isLead ? 'Lead' : `${Engine.formatIDR(payout)} (${Engine.formatIDR(ongkos)} transp.)`) : 'Hidden'}</strong>
+          </div>
+          <button type="button" data-quick-add-staff-shift="${Engine.escHtml(st.id)}" class="btn btn-soft btn-sm">+ Shift for ${Engine.escHtml(st.name.split(' ')[0])}</button>
+        </div>
+      `;
+    }).join('');
+  }
+
   // --- Modals ---
   function closeModal(id) {
     const el = document.getElementById(id);
     if (el) el.hidden = true;
     if (id === 'orderModal') activeOrderCode = null;
+    if (id === 'shiftModal') editingShiftId = null;
+  }
+
+  function updateShiftPreview() {
+    const staffMap = getStaffMap();
+    const st = staffMap[document.getElementById('sfStaff').value];
+    const start = document.getElementById('sfStart').value;
+    const end = document.getElementById('sfEnd').value;
+    const ongkos = Number(document.getElementById('sfOngkos').value) || 0;
+    const pay = Engine.calcShiftPay({ staffId: st ? st.id : '', start, end, ongkos }, staffMap);
+    const feeStr = state.ownerView
+      ? (st && st.isLead ? 'Lead (no hourly fee)' : Engine.formatIDR(pay.total))
+      : 'Payroll hidden (Staff View)';
+    document.getElementById('sfPreview').textContent = `${pay.hrs.toFixed(1)} hrs · ${feeStr}`;
+  }
+
+  function openShiftModal(shiftId, preStaffId, preDayId) {
+    const batch = getActiveBatch();
+    const productMap = getProductMap();
+    const batchOrders = Engine.getBatchOrders(state.orders, batch.id);
+    const existing = shiftId ? state.shifts.find(s => s.id === shiftId) : null;
+    editingShiftId = existing ? existing.id : null;
+
+    document.getElementById('sfStaff').innerHTML = state.staff.map(s =>
+      `<option value="${Engine.escHtml(s.id)}">${Engine.escHtml(s.name)} (${Engine.escHtml(s.role)})</option>`
+    ).join('');
+    document.getElementById('sfDay').innerHTML = batch.days.map(d => {
+      const dst = Engine.getDayStats(d, batchOrders, productMap);
+      return `<option value="${Engine.escHtml(d.id)}">${Engine.escHtml(d.short)} (${dst.usedSlots.toFixed(0)}/${dst.maxSlots}u)</option>`;
+    }).join('');
+
+    const fallbackDay = (state.laborDay !== 'ALL' && batch.days.some(d => d.id === state.laborDay))
+      ? state.laborDay
+      : (batch.days[batch.days.length - 2] ? batch.days[batch.days.length - 2].id : batch.days[0].id);
+    const staffId = existing ? existing.staffId : (preStaffId || (state.staff[2] ? state.staff[2].id : state.staff[0].id));
+    const dayId = existing ? existing.dayId : (preDayId || fallbackDay);
+
+    document.getElementById('shiftModalTitle').textContent = existing ? 'Edit Shift Entry' : 'Add Kitchen Shift';
+    document.getElementById('sfStaff').value = staffId;
+    document.getElementById('sfDay').value = dayId;
+    document.getElementById('sfStart').value = existing ? existing.start : '08:00';
+    document.getElementById('sfEnd').value = existing ? existing.end : '13:00';
+    const member = getStaffMap()[staffId];
+    document.getElementById('sfOngkos').value = existing ? existing.ongkos : (member ? member.defaultOngkos : 0);
+    document.getElementById('sfStatus').value = existing ? existing.status : 'Planned';
+    document.getElementById('sfNotes').value = existing ? (existing.notes || '') : '';
+    document.getElementById('btnDeleteShift').hidden = !existing;
+
+    updateShiftPreview();
+    document.getElementById('shiftModal').hidden = false;
+  }
+
+  function renderStaffModalList() {
+    document.getElementById('staffListWrap').innerHTML = state.staff.map(st => `
+      <div class="staff-roster-row">
+        <div>
+          <strong style="font-size:0.86rem;">${Engine.escHtml(st.name)}</strong>
+          <div class="text-muted" style="font-size:0.74rem;">${Engine.escHtml(st.role)}${st.isLead ? ' · Lead' : ''}</div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="rate-${Engine.escHtml(st.id)}">Rate / hr (Rp)</label>
+          <input id="rate-${Engine.escHtml(st.id)}" type="number" min="0" step="1000"
+            value="${state.ownerView ? st.rate : ''}"
+            placeholder="${state.ownerView ? '0' : 'Hidden'}"
+            ${!state.ownerView || st.isLead ? 'disabled' : ''}
+            data-staff-rate="${Engine.escHtml(st.id)}"
+            class="input-control input-control-sm font-mono tabular-nums" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="ongkos-${Engine.escHtml(st.id)}">Default Ongkos</label>
+          <input id="ongkos-${Engine.escHtml(st.id)}" type="number" min="0" step="5000"
+            value="${state.ownerView ? st.defaultOngkos : ''}"
+            placeholder="${state.ownerView ? '0' : 'Hidden'}"
+            ${!state.ownerView ? 'disabled' : ''}
+            data-staff-ongkos="${Engine.escHtml(st.id)}"
+            class="input-control input-control-sm font-mono tabular-nums" />
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function openStaffModal() {
+    renderStaffModalList();
+    document.getElementById('staffModal').hidden = false;
   }
 
   function openOrderModal(code) {
@@ -1369,6 +1722,7 @@
     if (state.activeTab === 'slots') renderSlotsTab();
     else if (state.activeTab === 'kitchen') renderKitchenTab();
     else if (state.activeTab === 'bom') renderBomTab();
+    else if (state.activeTab === 'labor') renderLaborTab();
     refreshIcons();
   }
 
@@ -1385,6 +1739,7 @@
       state = store.reset();
       activeOrderCode = null;
       editingRecipeProductId = null;
+      editingShiftId = null;
       openRecipeIds.clear();
       document.getElementById('searchInput').value = '';
       toast('Demo data reset to initial state');
@@ -1442,6 +1797,15 @@
       const autoBtn = e.target.closest('[data-autoslot]');
       if (autoBtn) {
         autoSlotOrder(autoBtn.dataset.autoslot);
+        return;
+      }
+
+      const laborDayBtn = e.target.closest('[data-labor-day]');
+      if (laborDayBtn) {
+        state.laborDay = laborDayBtn.dataset.laborDay;
+        state.activeTab = 'labor';
+        persist();
+        render();
         return;
       }
 
@@ -1973,6 +2337,7 @@
         state.activeBatchId = newBatch.id;
         state.kitchenDay = 'ALL';
         state.bomScope = 'ALL_SCHEDULED';
+        state.laborDay = 'ALL';
         persist();
         closeModal('batchModal');
         toast(`Created and activated ${newBatch.id}`);
@@ -1980,10 +2345,210 @@
       }
     });
 
+    // Tab 4: Team Shifts & Hours events
+    document.getElementById('btnToggleRoleView').addEventListener('click', () => {
+      state.ownerView = !state.ownerView;
+      persist();
+      render();
+      toast(state.ownerView ? 'Owner View: hourly rates & payroll visible' : 'Staff View: hourly rates & payroll hidden');
+    });
+
+    document.getElementById('recHoursInput').addEventListener('change', e => {
+      const val = Math.min(1, Math.max(0.05, Number(e.target.value) || 0.28));
+      state.recHoursPerSlot = Math.round(val * 100) / 100;
+      persist();
+      render();
+      toast(`Updated labor benchmark to ${state.recHoursPerSlot}h / slot`);
+    });
+
+    document.getElementById('btnAddShift').addEventListener('click', () => openShiftModal(null));
+    document.getElementById('btnManageStaff').addEventListener('click', openStaffModal);
+
+    document.getElementById('btnClearLaborDay').addEventListener('click', () => {
+      state.laborDay = 'ALL';
+      persist();
+      renderLaborTab();
+      refreshIcons();
+    });
+
+    document.getElementById('btnCopyStaffWa').addEventListener('click', () => {
+      const batch = getActiveBatch();
+      const productMap = getProductMap();
+      const staffMap = getStaffMap();
+      const batchOrders = Engine.getBatchOrders(state.orders, batch.id);
+      const batchShifts = Engine.getBatchShifts(state.shifts, batch.id);
+      const dayLabors = batch.days.map(d =>
+        Engine.getDayLaborStats(d, Engine.getDayStats(d, batchOrders, productMap), batchShifts, staffMap, state.recHoursPerSlot)
+      );
+      copyTextToClipboard(Engine.buildStaffingWhatsAppText(batch, dayLabors, staffMap), 'Weekly shift roster copied for WhatsApp');
+    });
+
+    document.getElementById('btnExportTimesheetCsv').addEventListener('click', () => {
+      const batch = getActiveBatch();
+      const batchShifts = Engine.getBatchShifts(state.shifts, batch.id);
+      const csv = Engine.buildTimesheetCsv(batch, batchShifts, getStaffMap(), state.ownerView);
+      const suffix = state.ownerView ? 'timesheet-owner' : 'timesheet-staff';
+      downloadBlob(`${batch.id}-${suffix}.csv`, csv, 'text/csv;charset=utf-8;');
+      toast(`Exported ${batch.id}-${suffix}.csv (formula-safe)`);
+    });
+
+    document.getElementById('view-labor').addEventListener('click', e => {
+      const selDay = e.target.closest('[data-labor-select-day]');
+      if (selDay) {
+        state.laborDay = state.laborDay === selDay.dataset.laborSelectDay ? 'ALL' : selDay.dataset.laborSelectDay;
+        persist();
+        renderLaborTab();
+        refreshIcons();
+        return;
+      }
+
+      const fDay = e.target.closest('[data-labor-filter-day]');
+      if (fDay) {
+        state.laborDay = fDay.dataset.laborFilterDay;
+        persist();
+        renderLaborTab();
+        refreshIcons();
+        return;
+      }
+
+      const fStaff = e.target.closest('[data-labor-filter-staff]');
+      if (fStaff) {
+        state.laborStaff = state.laborStaff === fStaff.dataset.laborFilterStaff ? 'ALL' : fStaff.dataset.laborFilterStaff;
+        persist();
+        renderLaborTab();
+        refreshIcons();
+        return;
+      }
+
+      const togSt = e.target.closest('[data-toggle-shift-status]');
+      if (togSt) {
+        const sh = state.shifts.find(x => x.id === togSt.dataset.toggleShiftStatus);
+        if (sh) {
+          sh.status = sh.status === 'Worked' ? 'Planned' : 'Worked';
+          persist();
+          toast(`Shift marked ${sh.status}`);
+          render();
+        }
+        return;
+      }
+
+      const editShiftBtn = e.target.closest('[data-edit-shift]');
+      if (editShiftBtn) {
+        openShiftModal(editShiftBtn.dataset.editShift);
+        return;
+      }
+
+      const quickStaffBtn = e.target.closest('[data-quick-add-staff-shift]');
+      if (quickStaffBtn) {
+        openShiftModal(null, quickStaffBtn.dataset.quickAddStaffShift);
+      }
+    });
+
+    // Modal 5: Shift Modal events
+    document.getElementById('closeShiftModal').addEventListener('click', () => closeModal('shiftModal'));
+    document.getElementById('cancelShiftModal').addEventListener('click', () => closeModal('shiftModal'));
+    document.getElementById('shiftModal').addEventListener('click', e => {
+      if (e.target.id === 'shiftModal') closeModal('shiftModal');
+    });
+
+    ['sfStaff', 'sfStart', 'sfEnd', 'sfOngkos'].forEach(id => {
+      document.getElementById(id).addEventListener('input', () => {
+        if (id === 'sfStaff' && !editingShiftId) {
+          const member = getStaffMap()[document.getElementById('sfStaff').value];
+          document.getElementById('sfOngkos').value = member ? member.defaultOngkos : 0;
+        }
+        updateShiftPreview();
+      });
+    });
+
+    document.getElementById('btnDeleteShift').addEventListener('click', () => {
+      if (!editingShiftId) return;
+      state.shifts = state.shifts.filter(s => s.id !== editingShiftId);
+      closeModal('shiftModal');
+      persist();
+      toast('Deleted shift entry');
+      render();
+    });
+
+    document.getElementById('shiftForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const batch = getActiveBatch();
+      const payload = {
+        batchId: batch.id,
+        dayId: document.getElementById('sfDay').value,
+        staffId: document.getElementById('sfStaff').value,
+        start: document.getElementById('sfStart').value,
+        end: document.getElementById('sfEnd').value,
+        ongkos: Math.max(0, Number(document.getElementById('sfOngkos').value) || 0),
+        status: document.getElementById('sfStatus').value,
+        notes: document.getElementById('sfNotes').value.trim()
+      };
+
+      if (editingShiftId) {
+        const idx = state.shifts.findIndex(s => s.id === editingShiftId);
+        if (idx !== -1) state.shifts[idx] = { ...state.shifts[idx], ...payload };
+        toast('Updated shift entry');
+      } else {
+        const newId = `sh-${String(state.nextShiftSeq++).padStart(2, '0')}`;
+        state.shifts.push({ id: newId, ...payload });
+        const member = getStaffMap()[payload.staffId];
+        toast(`Added shift for ${member ? member.name : payload.staffId}`);
+      }
+      closeModal('shiftModal');
+      persist();
+      render();
+    });
+
+    // Modal 6: Staff Roster Modal events
+    document.getElementById('closeStaffModal').addEventListener('click', () => closeModal('staffModal'));
+    document.getElementById('doneStaffModal').addEventListener('click', () => closeModal('staffModal'));
+    document.getElementById('staffModal').addEventListener('click', e => {
+      if (e.target.id === 'staffModal') closeModal('staffModal');
+    });
+
+    document.getElementById('staffListWrap').addEventListener('change', e => {
+      const rateInp = e.target.closest('[data-staff-rate]');
+      if (rateInp) {
+        const m = state.staff.find(x => x.id === rateInp.dataset.staffRate);
+        if (m && !m.isLead) {
+          m.rate = Math.max(0, Number(rateInp.value) || 0);
+          persist();
+          render();
+        }
+        return;
+      }
+      const ongInp = e.target.closest('[data-staff-ongkos]');
+      if (ongInp) {
+        const m = state.staff.find(x => x.id === ongInp.dataset.staffOngkos);
+        if (m) {
+          m.defaultOngkos = Math.max(0, Number(ongInp.value) || 0);
+          persist();
+          render();
+        }
+      }
+    });
+
+    document.getElementById('addStaffForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const name = document.getElementById('newStaffName').value.trim();
+      const role = document.getElementById('newStaffRole').value.trim() || 'Kitchen Assistant';
+      const rate = Math.max(0, Number(document.getElementById('newStaffRate').value) || 0);
+      const defaultOngkos = Math.max(0, Number(document.getElementById('newStaffOngkos').value) || 0);
+      if (!name) return;
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'staff';
+      const id = `${slug}-${Date.now().toString(36).slice(-4)}`;
+      state.staff.push({ id, name, role, isLead: false, rate, defaultOngkos });
+      document.getElementById('newStaffName').value = '';
+      persist();
+      renderStaffModalList();
+      render();
+      toast(`Added ${name} to demo team`);
+    });
+
     // Escape key closes open modal
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
-        ['orderModal', 'newOrderModal', 'capacityModal', 'batchModal'].forEach(closeModal);
+        ['orderModal', 'newOrderModal', 'capacityModal', 'batchModal', 'shiftModal', 'staffModal'].forEach(closeModal);
       }
     });
   }
