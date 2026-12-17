@@ -16,6 +16,13 @@
 - [x] Install `ponytail`, `ponytail-review`, and `ponytail-audit` skills and add `apps-script/Code.gs` setup docs in `README.md`
 
 ## Session Log
+### 2026-12-17 — [FEAT] Filter Daily Orders by Status (queue / processed only)
+- **Conversation:** [Daily Orders Status Filter](conversation://v1/default/jetski_remote_agents_3p_devbox/242764fa-ac5e-4691-9422-85f423874843)
+- **Files / Trackers Updated:** `apps-script/Code.gs`, `js/engine.js`, `tests/engine.test.mjs`, `PROGRESS.md`
+- **Achieved:** Added optional Column P (`Status`) detection in `apps-script/Code.gs` (`hasDailyOrdersStatusCol_`, `readDailyOrders_`, `readPlannerPayload_`) and `Engine.mapSheetPayloadToState` so the planner monitors `Daily Orders` and includes only `queue` and `processed` rows (ignoring `done` and blank historical rows once `P1 = Status` is present). Verified `10/10` unit tests.
+- **Still Missing:** Add `Status` header in `Daily Orders!P1` on the live sheet with `queue`/`processed`/`done` values and deploy the updated `Code.gs`.
+- **Next Suggested Action:** Add `Status` in `Daily Orders!P1`, paste/deploy `apps-script/Code.gs`, and test `Connect & Sync` on GitHub Pages.
+
 ### 2026-12-17 — [FEAT] Add non-destructive Google Sheet sync adapter, Apps Script bridge & audit fixes
 - **Conversation:** [Google Sheet Sync & Ponytail Audit](conversation://v1/default/jetski_remote_agents_3p_devbox/242764fa-ac5e-4691-9422-85f423874843)
 - **Files / Trackers Updated:** `apps-script/Code.gs`, `js/config.js`, `js/engine.js`, `js/store.js`, `js/app.js`, `index.html`, `tests/engine.test.mjs`, `README.md`, `PROGRESS.md`

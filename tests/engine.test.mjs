@@ -254,6 +254,7 @@ test('mapSheetPayloadToState groups Daily Orders, applies Planner Queue override
   const apiPayload = {
     role: 'staff',
     planner: {
+      hasStatusColumn: true,
       plannerBatches: [
         { batchId: 'BATCH-LIVE-1', title: 'Live Week', status: 'OPEN', cutoff: '2026-12-20T21:00', dayId: '2026-12-19', dayShort: 'Sat 19', dayFull: 'Sat, 19 Dec', subtitle: 'Main PO', maxSlots: 56, closed: false, notes: '' },
         { batchId: 'BATCH-LIVE-1', title: 'Live Week', status: 'OPEN', cutoff: '2026-12-20T21:00', dayId: '2026-12-20', dayShort: 'Sun 20', dayFull: 'Sun, 20 Dec', subtitle: 'Weekend', maxSlots: 44, closed: false, notes: '' }
@@ -267,8 +268,10 @@ test('mapSheetPayloadToState groups Daily Orders, applies Planner Queue override
         { itemVariant: 'Ongkos Kirim', productLine: 'Ongkos Kirim', directPrice: 15000, resellerPrice: 15000 }
       ],
       dailyOrders: [
-        { orderDate: '2026-12-16', deliveryDate: '2026-12-19', customerName: 'Demo Buyer', customerType: 'Direct Customer', channel: 'WhatsApp', itemVariant: 'Roti Sisir Butter Cream', qty: 4, notes: 'Morning' },
-        { orderDate: '2026-12-16', deliveryDate: '2026-12-19', customerName: 'Demo Buyer', customerType: 'Direct Customer', channel: 'WhatsApp', itemVariant: 'Ongkos Kirim', qty: 1, notes: '' }
+        { orderDate: '2026-12-16', deliveryDate: '2026-12-19', customerName: 'Demo Buyer', customerType: 'Direct Customer', channel: 'WhatsApp', itemVariant: 'Roti Sisir Butter Cream', qty: 4, notes: 'Morning', status: 'processed' },
+        { orderDate: '2026-12-16', deliveryDate: '2026-12-19', customerName: 'Demo Buyer', customerType: 'Direct Customer', channel: 'WhatsApp', itemVariant: 'Ongkos Kirim', qty: 1, notes: '', status: 'queue' },
+        { orderDate: '2026-12-15', deliveryDate: '2026-12-19', customerName: 'Done Buyer', customerType: 'Direct Customer', channel: 'WhatsApp', itemVariant: 'Roti Sisir Butter Cream', qty: 5, notes: '', status: 'done' },
+        { orderDate: '2026-12-10', deliveryDate: '2026-12-19', customerName: 'Old Blank Buyer', customerType: 'Direct Customer', channel: 'WhatsApp', itemVariant: 'Roti Sisir Butter Cream', qty: 3, notes: '', status: '' }
       ],
       plannerQueue: [
         { orderKey: '2026-12-19|Demo Buyer|WhatsApp', batchId: 'BATCH-LIVE-1', assignedDayId: '2026-12-20', customerName: 'Demo Buyer', fulfillment: 'GoSend Instant', itemsJson: '', notes: 'Moved to Sun' },

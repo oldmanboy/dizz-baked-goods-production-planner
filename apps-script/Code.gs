@@ -462,8 +462,14 @@ function readSheetTable_(ss, name, colCount) {
 }
 
 function readPlannerPayload_(ss, isOwner) {
+  var dailySheet = ss.getSheetByName('Daily Orders');
+  var hasStatusColumn = hasDailyOrdersStatusCol_(dailySheet);
   var rawOrders = readDailyOrders_(ss);
-  var recentOrders = rawOrders.length > 350 ? rawOrders.slice(rawOrders.length - 350) : rawOrders;
+  var activeOrders = hasStatusColumn
+    ? rawOrders.filter(function(o) {
+        return o.status === 'queue' || o.status === 'processed';
+      })
+    : (rawOrders.length > 350 ? rawOrders.slice(rawOrders.length - 350) : rawOrders);
   var masterData = readMasterData_(ss);
 
   var batchRows = readSheetTable_(ss, PLANNER_TABS.BATCHES, 11).map(function(r) {
@@ -547,7 +553,8 @@ function readPlannerPayload_(ss, isOwner) {
   }).filter(function(r) { return r.id; });
 
   return {
-    dailyOrders: recentOrders,
+    hasStatusColumn: hasStatusColumn,
+    dailyOrders: activeOrders,
     masterData: masterData,
     plannerBatches: batchRows,
     plannerQueue: queueRows,

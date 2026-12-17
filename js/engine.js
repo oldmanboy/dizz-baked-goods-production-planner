@@ -762,6 +762,10 @@
       const cust = String(row.customerName || '').trim();
       const variant = String(row.itemVariant || '').trim();
       if (!cust || !variant) continue;
+      const rowStatus = String(row.status || '').trim().toLowerCase();
+      if ((p.hasStatusColumn || rowStatus) && rowStatus !== 'queue' && rowStatus !== 'processed') {
+        continue;
+      }
       const dDate = row.deliveryDate || row.orderDate || '';
       const ch = row.channel || 'Webapp PO';
       const orderKey = `${dDate}|${cust}|${ch}`;
@@ -785,7 +789,8 @@
           channel: ch,
           wa: '',
           fulfillment: (qOverride && qOverride.fulfillment) || 'Pickup',
-          stage: 'queued',
+          stage: rowStatus === 'processed' ? 'prep' : 'queued',
+          sheetStatus: rowStatus || 'queue',
           uniqueCode: 0,
           preferred: dDate || 'Queue',
           notes: (qOverride && qOverride.notes) || row.notes || '',
