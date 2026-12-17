@@ -2,17 +2,27 @@
 
 ## Master Checklist
 ### Features
-- [ ] Connect optional `DIZZ_PLANNER_CONFIG.APPS_SCRIPT_URL` read/write adapter in `js/store.js` when merging into `dizz-baked-goods-order-recap`
+- [x] Connect optional `DIZZ_PLANNER_CONFIG.APPS_SCRIPT_URL` read/write adapter in `js/store.js` when merging into `dizz-baked-goods-order-recap`
 - [ ] Add batch-specific holiday/promo capacity presets and per-oven rack constraints (deck oven vs. convection oven separation)
 - [ ] Port `js/engine.js` pure functions (`getDayLaborStats`, `calcBatchEconomics`) into `dizz-baked-goods-webapp/backend/src/services/`
 
 ### Bugs & Tech Debt
-- [ ] None tracked yet
+- [x] Mask `Ongkos` and rate inputs inside Shift & Team modals when in Staff View (`js/app.js`)
+- [x] Preserve `localStorage` data across schema bumps via `migrateState` (`js/store.js`)
+- [x] Show Lead `Ongkos` in timesheet/summary when `> 0`, unify `.toFixed(1)` slot display, and remove unused keys in `js/config.js`
 
 ### Chore & Docs
 - [x] Install `handoff` and `handoff-md` skills and add `.agents/rules/progress-governance.md`
+- [x] Install `ponytail`, `ponytail-review`, and `ponytail-audit` skills and add `apps-script/Code.gs` setup docs in `README.md`
 
 ## Session Log
+### 2026-12-17 — [FEAT] Add non-destructive Google Sheet sync adapter, Apps Script bridge & audit fixes
+- **Conversation:** [Google Sheet Sync & Ponytail Audit](conversation://v1/default/jetski_remote_agents_3p_devbox/242764fa-ac5e-4691-9422-85f423874843)
+- **Files / Trackers Updated:** `apps-script/Code.gs`, `js/config.js`, `js/engine.js`, `js/store.js`, `js/app.js`, `index.html`, `tests/engine.test.mjs`, `README.md`, `PROGRESS.md`
+- **Achieved:** Built backwards-compatible `apps-script/Code.gs` (`scope=planner`, `setupPlannerTabs()` for 6 additive `Planner *` tabs, zero writes to existing 11 tabs, server-side Staff payroll redaction), added `Engine.mapSheetPayloadToState`, `store.fetchLiveSheet`/`postSheetAction`, header `Demo Mode` / `Live Sheet` modal, and resolved all `/ponytail-audit` findings (`10/10` unit tests passing).
+- **Still Missing:** User needs to paste `apps-script/Code.gs` into the Sheet's Apps Script editor, run `setupPlannerTabs()` (or connect `gsheets` plugin for direct tab creation), and deploy a new Web App version.
+- **Next Suggested Action:** Deploy `apps-script/Code.gs` in the live Google Sheet, run `setupPlannerTabs()`, and test **Connect & Sync** from GitHub Pages.
+
 ### 2026-12-17 — [CHORE] Add progress-governance rule and initialize PROGRESS.md
 - **Conversation:** [Install handoff skill](conversation://2d407eaa-394a-447c-9b68-e527b7b122e6)
 - **Files / Trackers Updated:** `.agents/rules/progress-governance.md`, `PROGRESS.md`

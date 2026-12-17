@@ -10,7 +10,5 @@ window.DIZZ_PLANNER_CONFIG = {
   STORAGE_KEY: 'dizz_production_planner_v1',
   SCHEMA_VERSION: 3,
   REC_HOURS_PER_SLOT: 0.28,
-  ORDER_RECAP_URL: 'https://oldmanboy.github.io/dizz-baked-goods-order-recap/',
-  WEBAPP_REPO_URL: 'https://github.com/oldmanboy/dizz-baked-goods-webapp',
-  APPS_SCRIPT_URL: '' // Optional hook for future merge into dizz-baked-goods-order-recap
+  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbwR5EELTS-wCJcFXfta66LXH7_MHpD5EqmnZwC0TRwicts4RCihcAM2RpeT2zRRMJHmCQ/exec'
 };

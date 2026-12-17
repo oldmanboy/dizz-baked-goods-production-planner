@@ -47,6 +47,13 @@ python3 -m http.server 4173
 
 ---
 
+## Live Google Sheet Sync (Non-Destructive)
+
+1. Open your Google Sheet (`2026 Master Template; Dizz Baked Goods Order & Transaction Recap`) &rarr; **Extensions** &rarr; **Apps Script**.
+2. Paste [`apps-script/Code.gs`](apps-script/Code.gs) into `Code.gs` and **Save** (backwards-compatible with `dizz-baked-goods-order-recap` — keeps `scope=ops`, `scope=vault`, and `STAFF_PASSCODE` / `OWNER_PASSCODE` untouched).
+3. Run **`setupPlannerTabs()`** once (or use **Dizz Planner &rarr; Setup Planner Tabs** from the Sheet menu) to create the 6 additive `Planner *` tabs (`Planner Batches & Slots`, `Planner Order Queue`, `Planner Product Specs`, `Planner Materials`, `Planner Team`, `Planner Shifts`) without modifying any existing tab.
+4. Click **Deploy &rarr; Manage deployments &rarr; New version** and click **Demo Mode** in the planner header to connect with your passcode.
+
 ## Merge Guide: Into `dizz-baked-goods-order-recap`
 
 1. **Copy pure domain engine (`js/engine.js`)**: Add `calcOrder`, `getDayStats`, `calcBomForOrders`, `calcKitchenPrepSheet`, and `sanitizeForSpreadsheet` into `dizz-baked-goods-order-recap`.

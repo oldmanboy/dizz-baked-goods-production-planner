@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const Defaults = require('../js/data.js');
 const Engine = require('../js/engine.js');
+const { createStore } = require('../js/store.js');
 
 test('calcOrder computes pieces, oven slots, subtotal, and unique-code total', () => {
   const order = {
@@ -248,3 +249,77 @@ test('Model 2 labor hours, pay, coverage badges, batch economics, and role-safe 
   assert.doesNotMatch(staffCsv, /Fee\/Hour|Ongkos|Wage Fee|Total Fee/);
   assert.match(staffCsv, /Total Hours,Status,Notes/);
 });
+
+test('mapSheetPayloadToState groups Daily Orders, applies Planner Queue overrides, and respects Staff role', () => {
+  const apiPayload = {
+    role: 'staff',
+    planner: {
+      plannerBatches: [
+        { batchId: 'BATCH-LIVE-1', title: 'Live Week', status: 'OPEN', cutoff: '2026-12-20T21:00', dayId: '2026-12-19', dayShort: 'Sat 19', dayFull: 'Sat, 19 Dec', subtitle: 'Main PO', maxSlots: 56, closed: false, notes: '' },
+        { batchId: 'BATCH-LIVE-1', title: 'Live Week', status: 'OPEN', cutoff: '2026-12-20T21:00', dayId: '2026-12-20', dayShort: 'Sun 20', dayFull: 'Sun, 20 Dec', subtitle: 'Weekend', maxSlots: 44, closed: false, notes: '' }
+      ],
+      plannerSpecs: [
+        { itemVariant: 'Roti Sisir Butter Cream', productLine: 'Roti Sisir Satuan', slots: 1, traySize: 6, doughUnits: 1, doughGroup: 'Roti Sisir Sweet Dough', fillingGroup: 'Butter Cream', bomJson: '{}' },
+        { itemVariant: 'Ongkos Kirim', productLine: 'Ongkos Kirim', slots: 0, traySize: 1, doughUnits: 0, doughGroup: 'None', fillingGroup: 'None', bomJson: '{}' }
+      ],
+      masterData: [
+        { itemVariant: 'Roti Sisir Butter Cream', productLine: 'Roti Sisir Satuan', directPrice: 12000, resellerPrice: 9500 },
+        { itemVariant: 'Ongkos Kirim', productLine: 'Ongkos Kirim', directPrice: 15000, resellerPrice: 15000 }
+      ],
+      dailyOrders: [
+        { orderDate: '2026-12-16', deliveryDate: '2026-12-19', customerName: 'Demo Buyer', customerType: 'Direct Customer', channel: 'WhatsApp', itemVariant: 'Roti Sisir Butter Cream', qty: 4, notes: 'Morning' },
+        { orderDate: '2026-12-16', deliveryDate: '2026-12-19', customerName: 'Demo Buyer', customerType: 'Direct Customer', channel: 'WhatsApp', itemVariant: 'Ongkos Kirim', qty: 1, notes: '' }
+      ],
+      plannerQueue: [
+        { orderKey: '2026-12-19|Demo Buyer|WhatsApp', batchId: 'BATCH-LIVE-1', assignedDayId: '2026-12-20', customerName: 'Demo Buyer', fulfillment: 'GoSend Instant', itemsJson: '', notes: 'Moved to Sun' },
+        { orderKey: 'PLANNER-001', batchId: 'BATCH-LIVE-1', assignedDayId: '2026-12-19', customerName: 'Queue Demo', fulfillment: 'Pickup', itemsJson: JSON.stringify([{ productId: 'rs-butter', qty: 2 }]), notes: 'Planner only', updatedAt: '2026-12-17T08:00:00Z' }
+      ],
+      plannerMaterials: [],
+      plannerTeam: [{ id: 'sari', name: 'Sari', role: 'Assistant', isLead: false, rate: 0, defaultOngkos: 0 }],
+      plannerShifts: []
+    }
+  };
+
+  const mapped = Engine.mapSheetPayloadToState(apiPayload, Defaults, { activeTab: 'slots' });
+  assert.equal(mapped.ownerView, false);
+  assert.equal(mapped.batches.length, 1);
+  assert.equal(mapped.orders.length, 2);
+
+  const movedOrder = mapped.orders.find(o => o.orderKey === '2026-12-19|Demo Buyer|WhatsApp');
+  assert.equal(movedOrder.dayId, '2026-12-20');
+  assert.equal(movedOrder.fulfillment, 'GoSend Instant');
+  const stats = Engine.calcOrder(movedOrder, mapped.products);
+  assert.equal(stats.slots, 4); // Ongkos Kirim contributes 0 slots
+  assert.equal(stats.subtotal, 4 * 12000 + 15000);
+
+  const plannerOnly = mapped.orders.find(o => o.orderKey === 'PLANNER-001');
+  assert.equal(plannerOnly.dayId, '2026-12-19');
+  assert.equal(plannerOnly.items[0].qty, 2);
+});
+
+test('buildStaffingWhatsAppText and store v2->v3 migration preserve data cleanly', () => {
+  const batch = Defaults.INITIAL_BATCHES[0];
+  const staffMap = Engine.toStaffMap(Defaults.STAFF);
+  const batchOrders = Engine.getBatchOrders(Defaults.INITIAL_ORDERS, batch.id);
+  const batchShifts = Engine.getBatchShifts(Defaults.INITIAL_SHIFTS, batch.id);
+  const dayLabors = batch.days.map(d =>
+    Engine.getDayLaborStats(d, Engine.getDayStats(d, batchOrders, Defaults.PRODUCTS), batchShifts, staffMap, 0.28)
+  );
+  const wa = Engine.buildStaffingWhatsAppText(batch, dayLabors, staffMap);
+  assert.match(wa, /Weekly Team Schedule/);
+  assert.match(wa, /Sat 19 \[Short 1\.3h/);
+
+  const v2Snapshot = {
+    schemaVersion: 2,
+    activeBatchId: batch.id,
+    batches: Defaults.INITIAL_BATCHES,
+    orders: [{ code: 'CUSTOM-V2', batchId: batch.id, dayId: null, customer: 'Saved V2', items: [{ productId: 'rs-butter', qty: 3 }] }]
+  };
+  const store = createStore(Defaults, { STORAGE_KEY: 'test_k', SCHEMA_VERSION: 3 });
+  const imported = store.importJson(JSON.stringify(v2Snapshot));
+  assert.equal(imported.schemaVersion, 3);
+  assert.equal(imported.orders[0].code, 'CUSTOM-V2');
+  assert.ok(Array.isArray(imported.staff) && imported.staff.length > 0);
+  assert.ok(Array.isArray(imported.shifts) && imported.shifts.length > 0);
+});
+

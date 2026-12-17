@@ -633,6 +633,237 @@
     ].join('\n');
   }
 
+  function mapSheetPayloadToState(apiPayload, defaults, prevUi) {
+    const p = (apiPayload && apiPayload.planner) || {};
+    const ui = prevUi || {};
+    const defProducts = (defaults && defaults.PRODUCTS) || [];
+    const defByName = Object.create(null);
+    for (const dp of defProducts) {
+      defByName[dp.name.toLowerCase()] = dp;
+    }
+
+    // 1. Batches from Planner Batches & Slots
+    const batchMap = Object.create(null);
+    for (const r of p.plannerBatches || []) {
+      if (!r.batchId || !r.dayId) continue;
+      if (!batchMap[r.batchId]) {
+        batchMap[r.batchId] = {
+          id: r.batchId,
+          title: r.title || r.batchId,
+          status: r.status || 'OPEN',
+          cutoff: r.cutoff || '',
+          notes: r.notes || '',
+          days: []
+        };
+      }
+      batchMap[r.batchId].days.push({
+        id: r.dayId,
+        short: r.dayShort || r.dayId.slice(5),
+        full: r.dayFull || r.dayId,
+        subtitle: r.subtitle || '',
+        maxSlots: Number(r.maxSlots) || 48,
+        closed: Boolean(r.closed)
+      });
+    }
+    const batches = Object.values(batchMap);
+    for (const b of batches) {
+      b.days.sort((a, bDay) => a.id.localeCompare(bDay.id));
+    }
+    const finalBatches = batches.length > 0
+      ? batches
+      : JSON.parse(JSON.stringify((defaults && defaults.INITIAL_BATCHES) || []));
+    const activeBatch = finalBatches.find(b => b.id === ui.activeBatchId) || finalBatches[0];
+
+    // 2. Price lookup from Master Data + Products from Planner Product Specs
+    const priceByVariant = Object.create(null);
+    for (const md of p.masterData || []) {
+      const key = String(md.itemVariant || '').trim().toLowerCase();
+      if (key && !priceByVariant[key]) {
+        priceByVariant[key] = {
+          directPrice: Number(md.directPrice) || 0,
+          resellerPrice: Number(md.resellerPrice) || 0,
+          productLine: md.productLine || ''
+        };
+      }
+    }
+
+    const products = [];
+    const prodByVariant = Object.create(null);
+    const specsSource = (p.plannerSpecs && p.plannerSpecs.length > 0)
+      ? p.plannerSpecs
+      : Array.from(Object.entries(priceByVariant)).map(([k, v]) => ({
+          itemVariant: k,
+          productLine: v.productLine,
+          slots: k.includes('ongkos') ? 0 : 1,
+          traySize: 6,
+          doughUnits: 1,
+          doughGroup: v.productLine || 'Standard Dough',
+          fillingGroup: k,
+          bomJson: '{}'
+        }));
+
+    for (let i = 0; i < specsSource.length; i++) {
+      const sp = specsSource[i];
+      const vName = String(sp.itemVariant || '').trim();
+      if (!vName) continue;
+      const lower = vName.toLowerCase();
+      const baseDef = defByName[lower];
+      const mdPrice = priceByVariant[lower];
+      let parsedBom = {};
+      try {
+        const rawBom = sp.bomJson ? JSON.parse(sp.bomJson) : {};
+        if (rawBom && typeof rawBom === 'object' && Object.keys(rawBom).length > 0) {
+          parsedBom = rawBom;
+        } else if (baseDef && baseDef.bom) {
+          parsedBom = { ...baseDef.bom };
+        }
+      } catch (_err) {
+        parsedBom = baseDef && baseDef.bom ? { ...baseDef.bom } : {};
+      }
+
+      const prod = {
+        id: baseDef ? baseDef.id : `sku-${i + 1}`,
+        name: baseDef ? baseDef.name : vName,
+        short: baseDef ? baseDef.short : vName.replace(/^Roti Sisir\s+/i, ''),
+        line: sp.productLine || (baseDef ? baseDef.line : 'Bakery'),
+        price: (mdPrice && mdPrice.directPrice) || (baseDef ? baseDef.price : 0),
+        slots: Number(sp.slots ?? (baseDef ? baseDef.slots : 1)) || 0,
+        traySize: Number(sp.traySize) || (baseDef ? baseDef.traySize : 1),
+        doughUnits: Number(sp.doughUnits ?? (baseDef ? baseDef.doughUnits : 1)) || 0,
+        doughGroup: sp.doughGroup || (baseDef ? baseDef.doughGroup : 'Standard Dough'),
+        fillingGroup: sp.fillingGroup || (baseDef ? baseDef.fillingGroup : vName),
+        bom: parsedBom
+      };
+      products.push(prod);
+      prodByVariant[lower] = prod;
+    }
+    const finalProducts = products.length > 0
+      ? products
+      : JSON.parse(JSON.stringify(defProducts));
+
+    // 3. Queue overrides keyed by orderKey
+    const queueMap = Object.create(null);
+    for (const q of p.plannerQueue || []) {
+      if (q.orderKey) queueMap[q.orderKey] = q;
+    }
+
+    // 4. Group Daily Orders rows into Orders, applying Planner Order Queue overrides
+    const dayToBatchId = Object.create(null);
+    for (const b of finalBatches) {
+      for (const d of b.days) {
+        dayToBatchId[d.id] = b.id;
+      }
+    }
+
+    const orderMap = Object.create(null);
+    const seenQueueKeys = Object.create(null);
+    let seq = 1;
+    for (const row of p.dailyOrders || []) {
+      const cust = String(row.customerName || '').trim();
+      const variant = String(row.itemVariant || '').trim();
+      if (!cust || !variant) continue;
+      const dDate = row.deliveryDate || row.orderDate || '';
+      const ch = row.channel || 'Webapp PO';
+      const orderKey = `${dDate}|${cust}|${ch}`;
+      const prod = prodByVariant[variant.toLowerCase()];
+      const prodId = prod ? prod.id : variant;
+      const qty = Math.max(1, Number(row.qty) || 1);
+
+      if (!orderMap[orderKey]) {
+        const qOverride = queueMap[orderKey];
+        seenQueueKeys[orderKey] = true;
+        const assignedDayId = qOverride ? (qOverride.assignedDayId || null) : (dayToBatchId[dDate] ? dDate : null);
+        const batchId = (qOverride && qOverride.batchId) || dayToBatchId[assignedDayId] || dayToBatchId[dDate] || activeBatch.id;
+        orderMap[orderKey] = {
+          code: orderKey,
+          orderKey,
+          batchId,
+          dayId: assignedDayId,
+          orderDate: row.orderDate || dDate,
+          customer: cust,
+          customerType: row.customerType || 'direct customer',
+          channel: ch,
+          wa: '',
+          fulfillment: (qOverride && qOverride.fulfillment) || 'Pickup',
+          stage: 'queued',
+          uniqueCode: 0,
+          preferred: dDate || 'Queue',
+          notes: (qOverride && qOverride.notes) || row.notes || '',
+          items: []
+        };
+        seq++;
+      }
+      const existingLine = orderMap[orderKey].items.find(it => it.productId === prodId);
+      if (existingLine) existingLine.qty += qty;
+      else orderMap[orderKey].items.push({ productId: prodId, qty });
+    }
+
+    // Include planner-only orders saved in Planner Order Queue
+    for (const q of p.plannerQueue || []) {
+      if (seenQueueKeys[q.orderKey] || !q.itemsJson) continue;
+      try {
+        const items = JSON.parse(q.itemsJson);
+        if (!Array.isArray(items) || items.length === 0) continue;
+        orderMap[q.orderKey] = {
+          code: q.orderKey,
+          orderKey: q.orderKey,
+          batchId: q.batchId || activeBatch.id,
+          dayId: q.assignedDayId || null,
+          orderDate: (q.updatedAt || '').slice(0, 10),
+          customer: q.customerName || 'Planner Order',
+          customerType: 'direct customer',
+          channel: 'Planner',
+          wa: '',
+          fulfillment: q.fulfillment || 'Pickup',
+          stage: 'queued',
+          uniqueCode: 0,
+          preferred: q.assignedDayId || 'Queue',
+          notes: q.notes || '',
+          items
+        };
+      } catch (_err) {
+        // Skip malformed itemsJson
+      }
+    }
+
+    const materials = (p.plannerMaterials && p.plannerMaterials.length > 0)
+      ? p.plannerMaterials
+      : JSON.parse(JSON.stringify((defaults && defaults.MATERIALS) || []));
+
+    const staff = (p.plannerTeam && p.plannerTeam.length > 0)
+      ? p.plannerTeam
+      : JSON.parse(JSON.stringify((defaults && defaults.STAFF) || []));
+
+    const shifts = Array.isArray(p.plannerShifts) ? p.plannerShifts : [];
+
+    return {
+      schemaVersion: 3,
+      activeTab: ui.activeTab || 'slots',
+      activeBatchId: activeBatch ? activeBatch.id : '',
+      lineFilter: ui.lineFilter || 'ALL',
+      kitchenDay: ui.kitchenDay || 'ALL',
+      kitchenStage: ui.kitchenStage || 'ALL',
+      kitchenView: ui.kitchenView || 'board',
+      search: ui.search || '',
+      bomScope: ui.bomScope || 'ALL_SCHEDULED',
+      bomCategory: ui.bomCategory || 'ALL',
+      bomIncludeQueue: Boolean(ui.bomIncludeQueue),
+      laborDay: ui.laborDay || 'ALL',
+      laborStaff: ui.laborStaff || 'ALL',
+      ownerView: apiPayload && apiPayload.role === 'owner',
+      recHoursPerSlot: ui.recHoursPerSlot || 0.28,
+      checkedPrepIds: ui.checkedPrepIds || [],
+      nextSeq: 200 + seq,
+      nextShiftSeq: 20 + shifts.length,
+      batches: finalBatches,
+      orders: Object.values(orderMap),
+      materials,
+      products: finalProducts,
+      staff,
+      shifts
+    };
+  }
+
   const Engine = {
     escHtml,
     formatIDR,
@@ -657,7 +888,8 @@
     getDayLaborStats,
     calcBatchEconomics,
     buildTimesheetCsv,
-    buildStaffingWhatsAppText
+    buildStaffingWhatsAppText,
+    mapSheetPayloadToState
   };
 
   global.DizzPlanner = global.DizzPlanner || {};

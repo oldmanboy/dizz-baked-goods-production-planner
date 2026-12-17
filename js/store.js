@@ -60,18 +60,45 @@
     const storageKey = (config && config.STORAGE_KEY) || 'dizz_production_planner_v1';
     const schemaVersion = (config && config.SCHEMA_VERSION) || 3;
 
+    function migrateState(parsed) {
+      if (!parsed || typeof parsed !== 'object') return null;
+      if (!Array.isArray(parsed.batches) || parsed.batches.length === 0) return null;
+      if (!Array.isArray(parsed.orders)) return null;
+      const base = createInitialState(defaults);
+      const merged = {
+        ...base,
+        ...parsed,
+        schemaVersion,
+        materials: Array.isArray(parsed.materials) ? parsed.materials : base.materials,
+        products: Array.isArray(parsed.products) ? parsed.products : base.products,
+        staff: Array.isArray(parsed.staff) ? parsed.staff : base.staff,
+        shifts: Array.isArray(parsed.shifts) ? parsed.shifts : base.shifts
+      };
+      if (!merged.batches.some(b => b.id === merged.activeBatchId)) {
+        merged.activeBatchId = merged.batches[0].id;
+      }
+      return merged;
+    }
+
     function load() {
       try {
         const raw = global.localStorage ? global.localStorage.getItem(storageKey) : null;
         if (!raw) return createInitialState(defaults);
         const parsed = JSON.parse(raw);
-        if (!isValidState(parsed, schemaVersion)) {
-          return createInitialState(defaults);
+        if (isValidState(parsed, schemaVersion)) {
+          if (!parsed.batches.some(b => b.id === parsed.activeBatchId)) {
+            parsed.activeBatchId = parsed.batches[0].id;
+          }
+          return parsed;
         }
-        if (!parsed.batches.some(b => b.id === parsed.activeBatchId)) {
-          parsed.activeBatchId = parsed.batches[0].id;
+        if (parsed && Number(parsed.schemaVersion) < schemaVersion) {
+          const migrated = migrateState(parsed);
+          if (migrated) {
+            save(migrated);
+            return migrated;
+          }
         }
-        return parsed;
+        return createInitialState(defaults);
       } catch (_err) {
         return createInitialState(defaults);
       }
@@ -99,10 +126,37 @@
 
     function importJson(jsonText) {
       const parsed = JSON.parse(jsonText);
-      if (!isValidState(parsed, schemaVersion)) {
+      const valid = isValidState(parsed, schemaVersion) ? parsed : migrateState(parsed);
+      if (!valid) {
         throw new Error('Invalid production planner JSON schema.');
       }
-      save(parsed);
+      save(valid);
+      return valid;
+    }
+
+    async function fetchLiveSheet(apiUrl, passcode) {
+      if (!apiUrl) throw new Error('Apps Script URL is not configured.');
+      const url = `${apiUrl}?scope=planner&passcode=${encodeURIComponent(passcode)}`;
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`Server responded with HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Authentication failed.');
+      return data;
+    }
+
+    async function postSheetAction(apiUrl, passcode, action, data) {
+      if (!apiUrl) throw new Error('Apps Script URL is not configured.');
+      const res = await fetch(apiUrl, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ passcode, action, data })
+      });
+      if (!res.ok) throw new Error(`Server responded with HTTP ${res.status}`);
+      const parsed = await res.json();
+      if (!parsed || !parsed.ok) {
+        throw new Error((parsed && parsed.error) || 'Sheet update failed.');
+      }
       return parsed;
     }
 
@@ -112,6 +166,8 @@
       reset,
       exportJson,
       importJson,
+      fetchLiveSheet,
+      postSheetAction,
       createInitialState: () => createInitialState(defaults)
     };
   }

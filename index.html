@@ -60,6 +60,11 @@
               <span>Slot Limits</span>
             </button>
 
+            <button id="btnSheetSync" type="button" class="btn btn-soft" title="Connect or sync with live Google Sheet">
+              <i data-lucide="sheet" width="15" height="15" aria-hidden="true"></i>
+              <span id="btnSheetSyncLabel">Demo Mode</span>
+            </button>
+
             <button id="btnReset" type="button" class="btn btn-secondary" title="Reset demo state">
               <i data-lucide="rotate-ccw" width="15" height="15" aria-hidden="true"></i>
               <span>Reset</span>
@@ -715,6 +720,40 @@
       <div class="modal-footer">
         <button id="doneStaffModal" type="button" class="btn btn-primary btn-sm" style="margin-left:auto;">Done</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL 7: LIVE GOOGLE SHEET SYNC -->
+  <div id="sheetSyncModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sheetSyncTitle" hidden>
+    <div class="modal-dialog" style="max-width:460px;">
+      <div class="modal-header">
+        <div>
+          <h2 id="sheetSyncTitle" class="modal-title">Live Google Sheet Sync</h2>
+          <p class="section-sub">Reads <code>Daily Orders</code> &amp; <code>Master Data</code> read-only; saves planner edits only to <code>Planner *</code> tabs.</p>
+        </div>
+        <button id="closeSheetSyncModal" type="button" class="btn btn-secondary btn-icon" aria-label="Close sheet sync modal">
+          <i data-lucide="x" width="16" height="16" aria-hidden="true"></i>
+        </button>
+      </div>
+      <form id="sheetSyncForm">
+        <div class="modal-body custom-scroll">
+          <div id="sheetSyncStatus" class="status-pill tone-caramel" style="align-self:flex-start;">Currently in Demo Mode (localStorage)</div>
+          <div class="field-group">
+            <label for="sheetPasscodeInput" class="field-label">Apps Script Passcode (Staff or Owner)</label>
+            <input id="sheetPasscodeInput" type="password" required placeholder="Enter STAFF_PASSCODE or OWNER_PASSCODE" class="input-control" />
+          </div>
+          <p class="text-muted" style="font-size:0.75rem;line-height:1.4;">
+            Passcode is stored only in your browser tab (<code>sessionStorage</code>) and verified by your Google Apps Script deployment.
+          </p>
+        </div>
+        <div class="modal-footer">
+          <button id="btnDisconnectSheet" type="button" class="btn btn-secondary btn-sm" hidden>Switch to Demo Mode</button>
+          <div class="modal-footer-right">
+            <button id="cancelSheetSyncModal" type="button" class="btn btn-secondary">Cancel</button>
+            <button id="btnConfirmSheetSync" type="submit" class="btn btn-primary">Connect &amp; Sync</button>
+          </div>
+        </div>
+      </form>
     </div>
   </div>
 

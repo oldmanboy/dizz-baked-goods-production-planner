@@ -23,8 +23,44 @@
   let draftOrderItems = [];
   let draftUniqueCode = 27;
 
+  // Live Google Sheet session (passcode kept only in sessionStorage)
+  const SESSION_PASS_KEY = 'dizz_planner_sheet_pass';
+  let liveSession = {
+    connected: false,
+    passcode: '',
+    role: 'staff',
+    syncedAt: null
+  };
+
   function persist() {
-    store.save(state);
+    if (!liveSession.connected) {
+      store.save(state);
+    }
+  }
+
+  function pushSheetAction(action, data) {
+    if (!liveSession.connected || !CONFIG.APPS_SCRIPT_URL) return;
+    store.postSheetAction(CONFIG.APPS_SCRIPT_URL, liveSession.passcode, action, data).catch(err => {
+      toast(`Sheet sync warning: ${err.message}`, 'error');
+    });
+  }
+
+  async function syncFromSheet(passcode) {
+    const apiPayload = await store.fetchLiveSheet(CONFIG.APPS_SCRIPT_URL, passcode);
+    liveSession = {
+      connected: true,
+      passcode,
+      role: apiPayload.role === 'owner' ? 'owner' : 'staff',
+      syncedAt: apiPayload.syncedAt || new Date().toISOString()
+    };
+    try {
+      if (window.sessionStorage) window.sessionStorage.setItem(SESSION_PASS_KEY, passcode);
+    } catch (_err) {
+      // Ignore storage errors
+    }
+    state = Engine.mapSheetPayloadToState(apiPayload, Defaults, state);
+    render();
+    return apiPayload;
   }
 
   function refreshIcons() {
@@ -160,6 +196,17 @@
 
     order.dayId = dayId || null;
     persist();
+    if (liveSession.connected) {
+      pushSheetAction('upsert_order_slot', {
+        orderKey: order.orderKey || order.code,
+        batchId: order.batchId || batch.id,
+        assignedDayId: order.dayId || '',
+        customerName: order.customer || '',
+        fulfillment: order.fulfillment || '',
+        itemsJson: order.channel === 'Planner' ? JSON.stringify(order.items || []) : '',
+        notes: order.notes || ''
+      });
+    }
 
     if (dayId) {
       const batchOrders = Engine.getBatchOrders(state.orders, batch.id);
@@ -212,6 +259,17 @@
       if (chosen) {
         order.dayId = chosen.id;
         slotted++;
+        if (liveSession.connected) {
+          pushSheetAction('upsert_order_slot', {
+            orderKey: order.orderKey || order.code,
+            batchId: order.batchId || batch.id,
+            assignedDayId: order.dayId,
+            customerName: order.customer || '',
+            fulfillment: order.fulfillment || '',
+            itemsJson: order.channel === 'Planner' ? JSON.stringify(order.items || []) : '',
+            notes: order.notes || ''
+          });
+        }
       }
     }
 
@@ -301,6 +359,18 @@
       const selected = b.id === state.activeBatchId ? 'selected' : '';
       return `<option value="${Engine.escHtml(b.id)}" ${selected}>${Engine.escHtml(b.id)} (${Engine.escHtml(b.status)})</option>`;
     }).join('');
+
+    const syncBtn = document.getElementById('btnSheetSync');
+    const syncLbl = document.getElementById('btnSheetSyncLabel');
+    if (syncBtn && syncLbl) {
+      if (liveSession.connected) {
+        syncBtn.className = liveSession.role === 'owner' ? 'btn btn-soft btn-sm' : 'btn btn-amber btn-sm';
+        syncLbl.textContent = liveSession.role === 'owner' ? 'Live Sheet (Owner)' : 'Live Sheet (Staff)';
+      } else {
+        syncBtn.className = 'btn btn-soft btn-sm';
+        syncLbl.textContent = 'Demo Mode';
+      }
+    }
   }
 
   function renderKpis() {
@@ -1239,7 +1309,7 @@
           class="labor-day-card ${selected ? 'is-selected' : ''}">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:0.35rem;">
             <strong style="font-size:0.84rem;">${Engine.escHtml(labor.day.short)}</strong>
-            <span class="font-mono text-muted tabular-nums" style="font-size:0.74rem;">${slotSt.usedSlots.toFixed(0)}/${slotSt.maxSlots}u</span>
+            <span class="font-mono text-muted tabular-nums" style="font-size:0.74rem;">${slotSt.usedSlots.toFixed(1)}/${slotSt.maxSlots}u</span>
           </div>
           <div class="labor-meter">
             <div class="labor-meter-fill" style="width:${barPct}%;background:${barColor};"></div>
@@ -1321,7 +1391,7 @@
                     ${state.ownerView ? Engine.formatIDR(pay.ongkos) : '••••'}
                   </td>
                   <td class="text-right font-mono tabular-nums">
-                    <strong>${state.ownerView ? (member && member.isLead ? '—' : Engine.formatIDR(pay.total)) : 'Hidden'}</strong>
+                    <strong>${state.ownerView ? (member && member.isLead && pay.total === 0 ? '—' : Engine.formatIDR(pay.total)) : 'Hidden'}</strong>
                   </td>
                   <td>
                     <button type="button" data-toggle-shift-status="${Engine.escHtml(sh.id)}"
@@ -1370,7 +1440,7 @@
           </div>
           <div style="display:flex;justify-content:space-between;font-size:0.8rem;" class="tabular-nums">
             <span class="text-muted">${state.ownerView ? 'Ongkos & Payout' : 'Payroll'}</span>
-            <strong class="font-mono">${state.ownerView ? (st.isLead ? 'Lead' : `${Engine.formatIDR(payout)} (${Engine.formatIDR(ongkos)} transp.)`) : 'Hidden'}</strong>
+            <strong class="font-mono">${state.ownerView ? (st.isLead && payout === 0 ? 'Lead' : `${Engine.formatIDR(payout)} (${Engine.formatIDR(ongkos)} transp.)`) : 'Hidden'}</strong>
           </div>
           <button type="button" data-quick-add-staff-shift="${Engine.escHtml(st.id)}" class="btn btn-soft btn-sm">+ Shift for ${Engine.escHtml(st.name.split(' ')[0])}</button>
         </div>
@@ -1411,7 +1481,7 @@
     ).join('');
     document.getElementById('sfDay').innerHTML = batch.days.map(d => {
       const dst = Engine.getDayStats(d, batchOrders, productMap);
-      return `<option value="${Engine.escHtml(d.id)}">${Engine.escHtml(d.short)} (${dst.usedSlots.toFixed(0)}/${dst.maxSlots}u)</option>`;
+      return `<option value="${Engine.escHtml(d.id)}">${Engine.escHtml(d.short)} (${dst.usedSlots.toFixed(1)}/${dst.maxSlots}u)</option>`;
     }).join('');
 
     const fallbackDay = (state.laborDay !== 'ALL' && batch.days.some(d => d.id === state.laborDay))
@@ -1426,7 +1496,16 @@
     document.getElementById('sfStart').value = existing ? existing.start : '08:00';
     document.getElementById('sfEnd').value = existing ? existing.end : '13:00';
     const member = getStaffMap()[staffId];
-    document.getElementById('sfOngkos').value = existing ? existing.ongkos : (member ? member.defaultOngkos : 0);
+    const ongkosEl = document.getElementById('sfOngkos');
+    if (state.ownerView) {
+      ongkosEl.disabled = false;
+      ongkosEl.placeholder = '0';
+      ongkosEl.value = existing ? existing.ongkos : (member ? member.defaultOngkos : 0);
+    } else {
+      ongkosEl.disabled = true;
+      ongkosEl.value = '';
+      ongkosEl.placeholder = 'Hidden';
+    }
     document.getElementById('sfStatus').value = existing ? existing.status : 'Planned';
     document.getElementById('sfNotes').value = existing ? (existing.notes || '') : '';
     document.getElementById('btnDeleteShift').hidden = !existing;
@@ -1466,6 +1545,23 @@
 
   function openStaffModal() {
     renderStaffModalList();
+    const rateInp = document.getElementById('newStaffRate');
+    const ongInp = document.getElementById('newStaffOngkos');
+    if (rateInp && ongInp) {
+      rateInp.disabled = !state.ownerView;
+      ongInp.disabled = !state.ownerView;
+      if (!state.ownerView) {
+        rateInp.value = '';
+        rateInp.placeholder = 'Hidden';
+        ongInp.value = '';
+        ongInp.placeholder = 'Hidden';
+      } else {
+        rateInp.placeholder = '12000';
+        ongInp.placeholder = '20000';
+        if (!rateInp.value) rateInp.value = '12000';
+        if (!ongInp.value) ongInp.value = '20000';
+      }
+    }
     document.getElementById('staffModal').hidden = false;
   }
 
@@ -2099,6 +2195,7 @@
           const val = Math.max(0, Number(stockInp.value) || 0);
           mat.stock = Math.round(val * mat.div);
           persist();
+          pushSheetAction('save_material_stock', { id: mat.id, stock: mat.stock });
           render();
         }
         return;
@@ -2110,6 +2207,16 @@
         if (p) {
           p.slots = Math.max(0.5, Number(recSlot.value) || 1);
           persist();
+          pushSheetAction('save_product_spec', {
+            itemVariant: p.name,
+            productLine: p.line,
+            slots: p.slots,
+            traySize: p.traySize,
+            doughUnits: p.doughUnits,
+            doughGroup: p.doughGroup,
+            fillingGroup: p.fillingGroup,
+            bomJson: JSON.stringify(p.bom || {})
+          });
           toast(`Updated slot weight for ${p.short}`);
           render();
         }
@@ -2122,6 +2229,16 @@
         if (p && p.bom) {
           p.bom[recMat.dataset.recipeMid] = Math.max(0, Number(recMat.value) || 0);
           persist();
+          pushSheetAction('save_product_spec', {
+            itemVariant: p.name,
+            productLine: p.line,
+            slots: p.slots,
+            traySize: p.traySize,
+            doughUnits: p.doughUnits,
+            doughGroup: p.doughGroup,
+            fillingGroup: p.fillingGroup,
+            bomJson: JSON.stringify(p.bom || {})
+          });
           render();
         }
       }
@@ -2210,12 +2327,13 @@
       const codeDate = (dayId || (batch.days[0] && batch.days[0].id) || '2026-12-15').replace(/-/g, '');
       const order = {
         code: `DBG-${codeDate}-${seq}`,
+        orderKey: `DBG-${codeDate}-${seq}`,
         batchId: batch.id,
         dayId,
         orderDate: new Date().toISOString().slice(0, 10),
         customer: document.getElementById('newOrdCustomer').value.trim(),
         customerType: document.getElementById('newOrdType').value,
-        channel: document.getElementById('newOrdChannel').value,
+        channel: liveSession.connected ? 'Planner' : document.getElementById('newOrdChannel').value,
         wa: document.getElementById('newOrdWa').value.trim(),
         fulfillment: document.getElementById('newOrdFulfillment').value,
         stage: 'verify_qris',
@@ -2226,6 +2344,15 @@
       };
       state.orders.unshift(order);
       persist();
+      pushSheetAction('upsert_order_slot', {
+        orderKey: order.orderKey,
+        batchId: order.batchId,
+        assignedDayId: order.dayId || '',
+        customerName: order.customer,
+        fulfillment: order.fulfillment,
+        itemsJson: JSON.stringify(order.items),
+        notes: order.notes
+      });
       closeModal('newOrderModal');
       toast(`Added ${order.customer} (${order.code}) to ${dayId ? dayId : 'Incoming Queue'}`);
       render();
@@ -2250,6 +2377,14 @@
       document.getElementById(`capVal-${day.id}`).textContent = `${day.maxSlots} slots`;
       document.getElementById(`capPct-${day.id}`).textContent = day.closed ? 'Closed' : `${st.pct}%`;
       persist();
+      pushSheetAction('save_batch_days', {
+        batchId: batch.id,
+        title: batch.title,
+        status: batch.status,
+        cutoff: batch.cutoff,
+        notes: batch.notes,
+        days: [day]
+      });
       render();
     });
 
@@ -2261,6 +2396,14 @@
       if (!day) return;
       day.closed = !day.closed;
       persist();
+      pushSheetAction('save_batch_days', {
+        batchId: batch.id,
+        title: batch.title,
+        status: batch.status,
+        cutoff: batch.cutoff,
+        notes: batch.notes,
+        days: [day]
+      });
       openCapacityModal();
       render();
     });
@@ -2276,15 +2419,24 @@
       const wk = names[dt.getUTCDay()];
       const dd = dt.getUTCDate();
       const mon = months[dt.getUTCMonth()];
-      batch.days.push({
+      const newDay = {
         id: iso,
         short: `${wk} ${dd}`,
         full: `${wk}, ${dd} ${mon}`,
         subtitle: 'Extra Bake',
         maxSlots: 40,
         closed: false
-      });
+      };
+      batch.days.push(newDay);
       persist();
+      pushSheetAction('save_batch_days', {
+        batchId: batch.id,
+        title: batch.title,
+        status: batch.status,
+        cutoff: batch.cutoff,
+        notes: batch.notes,
+        days: [newDay]
+      });
       openCapacityModal();
       render();
       toast(`Added bake day ${wk} ${dd} to ${batch.id}`);
@@ -2313,6 +2465,14 @@
           b.cutoff = cutoff;
           b.notes = notes;
           persist();
+          pushSheetAction('save_batch_days', {
+            batchId: b.id,
+            title: b.title,
+            status: b.status,
+            cutoff: b.cutoff,
+            notes: b.notes,
+            days: b.days
+          });
           closeModal('batchModal');
           toast(`Updated batch ${b.id}`);
           render();
@@ -2339,6 +2499,14 @@
         state.bomScope = 'ALL_SCHEDULED';
         state.laborDay = 'ALL';
         persist();
+        pushSheetAction('save_batch_days', {
+          batchId: newBatch.id,
+          title: newBatch.title,
+          status: newBatch.status,
+          cutoff: newBatch.cutoff,
+          notes: newBatch.notes,
+          days: newBatch.days
+        });
         closeModal('batchModal');
         toast(`Created and activated ${newBatch.id}`);
         render();
@@ -2347,6 +2515,10 @@
 
     // Tab 4: Team Shifts & Hours events
     document.getElementById('btnToggleRoleView').addEventListener('click', () => {
+      if (liveSession.connected && !state.ownerView && liveSession.role !== 'owner') {
+        toast('Staff passcode cannot switch to Owner View. Reconnect with Owner passcode.', 'error');
+        return;
+      }
       state.ownerView = !state.ownerView;
       persist();
       render();
@@ -2426,6 +2598,7 @@
         if (sh) {
           sh.status = sh.status === 'Worked' ? 'Planned' : 'Worked';
           persist();
+          pushSheetAction('upsert_shift', sh);
           toast(`Shift marked ${sh.status}`);
           render();
         }
@@ -2453,7 +2626,7 @@
 
     ['sfStaff', 'sfStart', 'sfEnd', 'sfOngkos'].forEach(id => {
       document.getElementById(id).addEventListener('input', () => {
-        if (id === 'sfStaff' && !editingShiftId) {
+        if (id === 'sfStaff' && !editingShiftId && state.ownerView) {
           const member = getStaffMap()[document.getElementById('sfStaff').value];
           document.getElementById('sfOngkos').value = member ? member.defaultOngkos : 0;
         }
@@ -2463,9 +2636,11 @@
 
     document.getElementById('btnDeleteShift').addEventListener('click', () => {
       if (!editingShiftId) return;
-      state.shifts = state.shifts.filter(s => s.id !== editingShiftId);
+      const deletedId = editingShiftId;
+      state.shifts = state.shifts.filter(s => s.id !== deletedId);
       closeModal('shiftModal');
       persist();
+      pushSheetAction('delete_shift', { id: deletedId });
       toast('Deleted shift entry');
       render();
     });
@@ -2473,29 +2648,38 @@
     document.getElementById('shiftForm').addEventListener('submit', e => {
       e.preventDefault();
       const batch = getActiveBatch();
+      const existing = editingShiftId ? state.shifts.find(s => s.id === editingShiftId) : null;
+      const staffId = document.getElementById('sfStaff').value;
+      const member = getStaffMap()[staffId];
+      const preservedOngkos = existing ? existing.ongkos : (member ? member.defaultOngkos : 0);
       const payload = {
         batchId: batch.id,
         dayId: document.getElementById('sfDay').value,
-        staffId: document.getElementById('sfStaff').value,
+        staffId,
         start: document.getElementById('sfStart').value,
         end: document.getElementById('sfEnd').value,
-        ongkos: Math.max(0, Number(document.getElementById('sfOngkos').value) || 0),
+        ongkos: state.ownerView ? Math.max(0, Number(document.getElementById('sfOngkos').value) || 0) : preservedOngkos,
         status: document.getElementById('sfStatus').value,
         notes: document.getElementById('sfNotes').value.trim()
       };
 
+      let savedShift = null;
       if (editingShiftId) {
         const idx = state.shifts.findIndex(s => s.id === editingShiftId);
-        if (idx !== -1) state.shifts[idx] = { ...state.shifts[idx], ...payload };
+        if (idx !== -1) {
+          state.shifts[idx] = { ...state.shifts[idx], ...payload };
+          savedShift = state.shifts[idx];
+        }
         toast('Updated shift entry');
       } else {
         const newId = `sh-${String(state.nextShiftSeq++).padStart(2, '0')}`;
-        state.shifts.push({ id: newId, ...payload });
-        const member = getStaffMap()[payload.staffId];
+        savedShift = { id: newId, ...payload };
+        state.shifts.push(savedShift);
         toast(`Added shift for ${member ? member.name : payload.staffId}`);
       }
       closeModal('shiftModal');
       persist();
+      if (savedShift) pushSheetAction('upsert_shift', savedShift);
       render();
     });
 
@@ -2513,6 +2697,7 @@
         if (m && !m.isLead) {
           m.rate = Math.max(0, Number(rateInp.value) || 0);
           persist();
+          pushSheetAction('upsert_staff', m);
           render();
         }
         return;
@@ -2523,6 +2708,7 @@
         if (m) {
           m.defaultOngkos = Math.max(0, Number(ongInp.value) || 0);
           persist();
+          pushSheetAction('upsert_staff', m);
           render();
         }
       }
@@ -2532,27 +2718,98 @@
       e.preventDefault();
       const name = document.getElementById('newStaffName').value.trim();
       const role = document.getElementById('newStaffRole').value.trim() || 'Kitchen Assistant';
-      const rate = Math.max(0, Number(document.getElementById('newStaffRate').value) || 0);
-      const defaultOngkos = Math.max(0, Number(document.getElementById('newStaffOngkos').value) || 0);
+      const rate = state.ownerView ? Math.max(0, Number(document.getElementById('newStaffRate').value) || 0) : 0;
+      const defaultOngkos = state.ownerView ? Math.max(0, Number(document.getElementById('newStaffOngkos').value) || 0) : 0;
       if (!name) return;
       const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'staff';
       const id = `${slug}-${Date.now().toString(36).slice(-4)}`;
-      state.staff.push({ id, name, role, isLead: false, rate, defaultOngkos });
+      const member = { id, name, role, isLead: false, rate, defaultOngkos };
+      state.staff.push(member);
       document.getElementById('newStaffName').value = '';
       persist();
+      pushSheetAction('upsert_staff', member);
       renderStaffModalList();
       render();
-      toast(`Added ${name} to demo team`);
+      toast(`Added ${name} to team`);
+    });
+
+    // Modal 7: Live Google Sheet Sync events
+    document.getElementById('btnSheetSync').addEventListener('click', () => {
+      const statusEl = document.getElementById('sheetSyncStatus');
+      const discBtn = document.getElementById('btnDisconnectSheet');
+      const passInp = document.getElementById('sheetPasscodeInput');
+      if (liveSession.connected) {
+        statusEl.className = 'status-pill tone-sage';
+        statusEl.textContent = `Connected (${liveSession.role.toUpperCase()}) · ${liveSession.syncedAt ? liveSession.syncedAt.slice(0, 19).replace('T', ' ') : 'Synced'}`;
+        discBtn.hidden = false;
+        passInp.value = liveSession.passcode;
+      } else {
+        statusEl.className = 'status-pill tone-caramel';
+        statusEl.textContent = 'Currently in Demo Mode (localStorage)';
+        discBtn.hidden = true;
+        passInp.value = '';
+      }
+      document.getElementById('sheetSyncModal').hidden = false;
+    });
+
+    document.getElementById('closeSheetSyncModal').addEventListener('click', () => closeModal('sheetSyncModal'));
+    document.getElementById('cancelSheetSyncModal').addEventListener('click', () => closeModal('sheetSyncModal'));
+    document.getElementById('sheetSyncModal').addEventListener('click', e => {
+      if (e.target.id === 'sheetSyncModal') closeModal('sheetSyncModal');
+    });
+
+    document.getElementById('btnDisconnectSheet').addEventListener('click', () => {
+      liveSession = { connected: false, passcode: '', role: 'staff', syncedAt: null };
+      try {
+        if (window.sessionStorage) window.sessionStorage.removeItem(SESSION_PASS_KEY);
+      } catch (_err) {
+        // Ignore storage errors
+      }
+      state = store.load();
+      closeModal('sheetSyncModal');
+      render();
+      toast('Switched back to Demo Mode (localStorage)');
+    });
+
+    document.getElementById('sheetSyncForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const pass = document.getElementById('sheetPasscodeInput').value.trim();
+      if (!pass) return;
+      const btn = document.getElementById('btnConfirmSheetSync');
+      btn.disabled = true;
+      btn.textContent = 'Syncing...';
+      try {
+        const res = await syncFromSheet(pass);
+        closeModal('sheetSyncModal');
+        toast(`Synced live Google Sheet (${res.role.toUpperCase()})`);
+      } catch (err) {
+        toast(err.message || 'Could not connect to Google Sheet.', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Connect & Sync';
+      }
     });
 
     // Escape key closes open modal
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
-        ['orderModal', 'newOrderModal', 'capacityModal', 'batchModal', 'shiftModal', 'staffModal'].forEach(closeModal);
+        ['orderModal', 'newOrderModal', 'capacityModal', 'batchModal', 'shiftModal', 'staffModal', 'sheetSyncModal'].forEach(closeModal);
       }
     });
   }
 
   bindEvents();
   render();
+
+  // Auto-reconnect if passcode exists in current browser tab sessionStorage
+  try {
+    const savedPass = window.sessionStorage ? window.sessionStorage.getItem(SESSION_PASS_KEY) : '';
+    if (savedPass && CONFIG.APPS_SCRIPT_URL) {
+      syncFromSheet(savedPass).catch(() => {
+        // Stay in Demo Mode silently if session passcode fails
+      });
+    }
+  } catch (_err) {
+    // Ignore storage errors
+  }
 })();
