@@ -16,6 +16,13 @@
 - [x] Install `ponytail`, `ponytail-review`, and `ponytail-audit` skills and add `apps-script/Code.gs` setup docs in `README.md`
 
 ## Session Log
+### 2026-12-19 — [FIX] Sync unified apps-script/Code.gs with Status column support
+- **Conversation:** [Add Column P Status & unify Code.gs](conversation://v1/default/jetski_remote_agents_3p_devbox/85def842-94bf-48a6-8e4b-31acbc2ae646)
+- **Files / Trackers Updated:** `apps-script/Code.gs`, `PROGRESS.md`
+- **Achieved:** Synced the unified, verified `apps-script/Code.gs` from `oldmanboy/dizz-baked-goods-order-recap` (`9c95b34`) into this repo (`df93d3c`), fixing the missing `hasDailyOrdersStatusCol_` helper and 16-column `readDailyOrders_` read, adding case-insensitive `Queue`/`Processed` filtering in `readPlannerPayload_`, and defaulting new `doPost` orders to `Queue` with `LockService` + strict formula protection. Column P (`Status`: `Queue`/`Processed`/`Done`) is already live on the Google Sheet (`Daily Orders!P1:P1953`).
+- **Still Missing:** Paste updated `apps-script/Code.gs` into the Google Sheet Apps Script editor and re-deploy a new Web App version.
+- **Next Suggested Action:** Re-deploy `apps-script/Code.gs` in Apps Script (**Deploy -> Manage deployments -> Edit -> New version -> Deploy**) and test **Connect & Sync** on GitHub Pages.
+
 ### 2026-12-17 — [FEAT] Filter Daily Orders by Status (queue / processed only)
 - **Conversation:** [Daily Orders Status Filter](conversation://v1/default/jetski_remote_agents_3p_devbox/242764fa-ac5e-4691-9422-85f423874843)
 - **Files / Trackers Updated:** `apps-script/Code.gs`, `js/engine.js`, `tests/engine.test.mjs`, `PROGRESS.md`
