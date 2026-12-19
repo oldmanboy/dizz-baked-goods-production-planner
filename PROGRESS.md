@@ -16,6 +16,13 @@
 - [x] Install `ponytail`, `ponytail-review`, and `ponytail-audit` skills and add `apps-script/Code.gs` setup docs in `README.md`
 
 ## Session Log
+### 2026-12-19 — [FEAT] Loaf-tin pooling, spare slices, 2-tray oven rollup & time scaffolding
+- **Conversation:** [Loaf-Tin & Oven Spec Alignment](conversation://v1/default/jetski_remote_agents_3p_devbox/242764fa-ac5e-4691-9422-85f423874843)
+- **Files / Trackers Updated:** `apps-script/Code.gs`, `js/config.js`, `js/engine.js`, `js/app.js`, `tests/engine.test.mjs`, `PROGRESS.md`
+- **Achieved:** Added optional `Loaf Group`, `Slices / Loaf`, `Proof Mins`, and `Bake Mins` columns to `Planner Product Specs` (with safe backfill in `setupPlannerTabs()`). Added `Engine.inferLoafSpec` and `Engine.calcDayLoafPlan` (`RS-SWEET` shared pooling, `RS-SMOKED-BEEF` dedicated loaf, `Paket Mix Box` breakdown/assumed-sweet handling, `tinsPerTray=4`, `traysPerRound=2`). Surfaced loaves/trays/oven rounds on Tab 1 and a checkable **Loaf Tins & Spare Slices** card on Tab 2 Prep Sheet. Verified `11/11` unit tests.
+- **Still Missing:** Re-deploy updated `apps-script/Code.gs` and run `setupPlannerTabs()` once to backfill Columns I:L on `Planner Product Specs`; update `TINS_PER_TRAY` and fill `Proof Mins` / `Bake Mins` whenever ready.
+- **Next Suggested Action:** Run `setupPlannerTabs()` in Apps Script (**Deploy -> New version**), verify Columns I:L in `Planner Product Specs`, and check Tab 1/Tab 2 loaf counts on live orders.
+
 ### 2026-12-19 — [FEAT] Two-way Status-only sync, past-day visual locks, cutoff fix & Tab 1 cleanup
 - **Conversation:** [Daily Orders Status Sync & UI Polish](conversation://v1/default/jetski_remote_agents_3p_devbox/242764fa-ac5e-4691-9422-85f423874843)
 - **Files / Trackers Updated:** `apps-script/Code.gs`, `js/engine.js`, `js/app.js`, `css/styles.css`, `tests/engine.test.mjs`, `PROGRESS.md`

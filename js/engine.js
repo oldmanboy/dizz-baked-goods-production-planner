@@ -721,6 +721,7 @@
         parsedBom = baseDef && baseDef.bom ? { ...baseDef.bom } : {};
       }
 
+      const inf = inferLoafSpec(vName, sp.productLine || (baseDef ? baseDef.line : ''));
       const prod = {
         id: baseDef ? baseDef.id : `sku-${i + 1}`,
         name: baseDef ? baseDef.name : vName,
@@ -732,6 +733,10 @@
         doughUnits: Number(sp.doughUnits ?? (baseDef ? baseDef.doughUnits : 1)) || 0,
         doughGroup: sp.doughGroup || (baseDef ? baseDef.doughGroup : 'Standard Dough'),
         fillingGroup: sp.fillingGroup || (baseDef ? baseDef.fillingGroup : vName),
+        loafGroup: sp.loafGroup || inf.loafGroup,
+        slicesPerLoaf: sp.slicesPerLoaf !== undefined && sp.slicesPerLoaf !== '' ? (Number(sp.slicesPerLoaf) || 0) : inf.slicesPerLoaf,
+        proofMins: sp.proofMins ?? null,
+        bakeMins: sp.bakeMins ?? null,
         bom: parsedBom
       };
       products.push(prod);
@@ -869,6 +874,112 @@
     };
   }
 
+  function inferLoafSpec(name, line) {
+    const n = String(name || '').toLowerCase();
+    const l = String(line || '').toLowerCase();
+    if (n.includes('ongkos') || l.includes('ongkos')) {
+      return { loafGroup: 'None', slicesPerLoaf: 0 };
+    }
+    if (n.includes('smoked beef')) {
+      return { loafGroup: 'RS-SMOKED-BEEF', slicesPerLoaf: 6 };
+    }
+    if (n.includes('mix box') || n.includes('bundle')) {
+      return { loafGroup: 'RS-SWEET', slicesPerLoaf: 6, isMixParent: true };
+    }
+    if (n.includes('shokupan') || l.includes('shokupan')) {
+      return { loafGroup: 'SHOKUPAN', slicesPerLoaf: 1 };
+    }
+    if (n.includes('cheese loaf') || l.includes('cheese loaf')) {
+      return { loafGroup: 'CHEESE-LOAF', slicesPerLoaf: 1 };
+    }
+    if (l.includes('hampers') || n.includes('hampers') || l.includes('snack')) {
+      return { loafGroup: String(name || line || 'HAMPERS'), slicesPerLoaf: 1 };
+    }
+    if (l.includes('roti sisir') || n.includes('roti sisir') || n.includes('paket mix -')) {
+      return { loafGroup: 'RS-SWEET', slicesPerLoaf: 6 };
+    }
+    return { loafGroup: String(name || line || 'OTHER'), slicesPerLoaf: 1 };
+  }
+
+  function calcDayLoafPlan(orders, productsOrMap, opts) {
+    const productMap = toProductMap(productsOrMap);
+    const tinsPerTray = Math.max(1, Number(opts && opts.tinsPerTray) || 4);
+    const traysPerRound = Math.max(1, Number(opts && opts.traysPerRound) || 2);
+    const groupMap = Object.create(null);
+
+    for (const order of orders || []) {
+      const items = order.items || [];
+      const hasMixBreakdown = items.some(line => {
+        const p = productMap[line.productId];
+        const pName = p ? String(p.name || '') : String(line.productId || '');
+        return /^paket mix\s*-/i.test(pName.trim());
+      });
+
+      for (const line of items) {
+        const p = productMap[line.productId];
+        if (!p) continue;
+        const qty = Math.max(0, Number(line.qty) || 0);
+        if (qty === 0) continue;
+
+        const name = String(p.name || line.productId);
+        const lower = name.toLowerCase();
+        const isMixParent = lower.includes('mix box') || lower.includes('bundle');
+        if (isMixParent && hasMixBreakdown) continue; // Breakdown rows already count real slices
+
+        const inf = inferLoafSpec(name, p.line);
+        let group = p.loafGroup || inf.loafGroup;
+        let slicesPerLoaf = p.slicesPerLoaf !== undefined ? Number(p.slicesPerLoaf) : inf.slicesPerLoaf;
+        let units = qty;
+        let assumedMix = false;
+
+        if (isMixParent) {
+          group = 'RS-SWEET';
+          slicesPerLoaf = 6;
+          units = qty * 6;
+          assumedMix = true;
+        } else if (/isi\s*2\s*pcs/i.test(lower)) {
+          units = qty * 2;
+        }
+
+        if (!group || group === 'None' || slicesPerLoaf <= 0) continue;
+
+        if (!groupMap[group]) {
+          groupMap[group] = {
+            group,
+            slicesPerLoaf,
+            orderedUnits: 0,
+            loaves: 0,
+            spareSlices: 0,
+            hasAssumedMix: false
+          };
+        }
+        groupMap[group].orderedUnits += units;
+        if (assumedMix) groupMap[group].hasAssumedMix = true;
+      }
+    }
+
+    const groups = Object.values(groupMap).map(g => {
+      const loaves = Math.ceil(g.orderedUnits / g.slicesPerLoaf);
+      const spareSlices = loaves * g.slicesPerLoaf - g.orderedUnits;
+      return { ...g, loaves, spareSlices };
+    }).sort((a, b) => b.loaves - a.loaves || a.group.localeCompare(b.group));
+
+    const totalLoaves = groups.reduce((s, g) => s + g.loaves, 0);
+    const totalSpareSlices = groups.reduce((s, g) => s + g.spareSlices, 0);
+    const traysNeeded = totalLoaves > 0 ? Math.ceil(totalLoaves / tinsPerTray) : 0;
+    const ovenRounds = traysNeeded > 0 ? Math.ceil(traysNeeded / traysPerRound) : 0;
+
+    return {
+      tinsPerTray,
+      traysPerRound,
+      groups,
+      totalLoaves,
+      totalSpareSlices,
+      traysNeeded,
+      ovenRounds
+    };
+  }
+
   function isPastDay(dayId, todayIso) {
     if (!dayId || !/^\d{4}-\d{2}-\d{2}$/.test(String(dayId))) return false;
     const ref = todayIso && /^\d{4}-\d{2}-\d{2}$/.test(String(todayIso))
@@ -903,6 +1014,8 @@
     buildTimesheetCsv,
     buildStaffingWhatsAppText,
     mapSheetPayloadToState,
+    inferLoafSpec,
+    calcDayLoafPlan,
     isPastDay
   };
 

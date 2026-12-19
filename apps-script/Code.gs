@@ -345,21 +345,24 @@ function inferSpecForVariant_(variant, line) {
   var v = String(variant || '').toLowerCase();
   var l = String(line || '').toLowerCase();
   if (v.indexOf('ongkos') !== -1 || l.indexOf('ongkos') !== -1) {
-    return { slots: 0, traySize: 1, doughUnits: 0, doughGroup: 'None', fillingGroup: 'None' };
+    return { slots: 0, traySize: 1, doughUnits: 0, doughGroup: 'None', fillingGroup: 'None', loafGroup: 'None', slicesPerLoaf: 0 };
+  }
+  if (v.indexOf('smoked beef') !== -1) {
+    return { slots: 1, traySize: 4, doughUnits: 1, doughGroup: 'Roti Sisir Sweet Dough', fillingGroup: 'Smoked Beef', loafGroup: 'RS-SMOKED-BEEF', slicesPerLoaf: 6 };
   }
   if (v.indexOf('mix box') !== -1 || v.indexOf('bundle') !== -1) {
-    return { slots: 6, traySize: 1, doughUnits: 6, doughGroup: 'Roti Sisir Sweet Dough', fillingGroup: 'Mix Assorted (6 pcs)' };
+    return { slots: 6, traySize: 4, doughUnits: 6, doughGroup: 'Roti Sisir Sweet Dough', fillingGroup: 'Mix Assorted (6 pcs)', loafGroup: 'RS-SWEET', slicesPerLoaf: 1 };
   }
   if (v.indexOf('shokupan') !== -1 || l.indexOf('shokupan') !== -1) {
-    return { slots: 2.5, traySize: 2, doughUnits: 1, doughGroup: 'Shokupan Loaf Dough', fillingGroup: 'Plain Loaf' };
+    return { slots: 2.5, traySize: 4, doughUnits: 1, doughGroup: 'Shokupan Loaf Dough', fillingGroup: 'Plain Loaf', loafGroup: 'SHOKUPAN', slicesPerLoaf: 1 };
   }
   if (v.indexOf('cheese loaf') !== -1 || l.indexOf('cheese loaf') !== -1) {
-    return { slots: 3, traySize: 2, doughUnits: 1, doughGroup: 'Artisan Cheese Dough', fillingGroup: 'Cheddar & Mozza Loaf' };
+    return { slots: 3, traySize: 4, doughUnits: 1, doughGroup: 'Artisan Cheese Dough', fillingGroup: 'Cheddar & Mozza Loaf', loafGroup: 'CHEESE-LOAF', slicesPerLoaf: 1 };
   }
   if (l.indexOf('hampers') !== -1 || v.indexOf('hampers') !== -1 || l.indexOf('snack') !== -1) {
-    return { slots: 4, traySize: 2, doughUnits: 4, doughGroup: 'Hampers / Pastry Batch', fillingGroup: variant };
+    return { slots: 4, traySize: 4, doughUnits: 4, doughGroup: 'Hampers / Pastry Batch', fillingGroup: variant, loafGroup: variant, slicesPerLoaf: 1 };
   }
-  return { slots: 1, traySize: 6, doughUnits: 1, doughGroup: 'Roti Sisir Sweet Dough', fillingGroup: variant.replace(/^Roti Sisir\s*/i, '') || 'Standard' };
+  return { slots: 1, traySize: 4, doughUnits: 1, doughGroup: 'Roti Sisir Sweet Dough', fillingGroup: variant.replace(/^Roti Sisir\s*/i, '') || 'Standard', loafGroup: 'RS-SWEET', slicesPerLoaf: 6 };
 }
 
 function buildSeedWeekRows_(ss) {
@@ -406,7 +409,7 @@ function buildSeedWeekRows_(ss) {
 
 /**
  * Idempotent one-click setup: creates the 6 Planner * tabs ONLY if missing,
- * and seeds them read-only from Master Data and Daily Orders.
+ * and safely backfills the 4 loaf/time columns on Planner Product Specs if absent.
  */
 function setupPlannerTabs() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -433,7 +436,8 @@ function setupPlannerTabs() {
   // 3. Planner Product Specs
   var sRes = getOrCreateSheet_(ss, PLANNER_TABS.SPECS, [
     'Item Variant', 'Product Line', 'Oven Slots', 'Tray Size',
-    'Dough Units', 'Dough Group', 'Filling Group', 'BOM JSON'
+    'Dough Units', 'Dough Group', 'Filling Group', 'BOM JSON',
+    'Loaf Group', 'Slices / Loaf', 'Proof Mins', 'Bake Mins'
   ]);
   if (sRes.created) {
     var md = readMasterData_(ss);
@@ -445,12 +449,24 @@ function setupPlannerTabs() {
       if (!variant || seen[variant]) continue;
       seen[variant] = true;
       var inf = inferSpecForVariant_(variant, line);
-      specRows.push([variant, line, inf.slots, inf.traySize, inf.doughUnits, inf.doughGroup, inf.fillingGroup, '{}']);
+      specRows.push([variant, line, inf.slots, inf.traySize, inf.doughUnits, inf.doughGroup, inf.fillingGroup, '{}', inf.loafGroup, inf.slicesPerLoaf, '', '']);
     }
     if (specRows.length > 0) {
-      sRes.sheet.getRange(2, 1, specRows.length, 8).setValues(specRows);
+      sRes.sheet.getRange(2, 1, specRows.length, 12).setValues(specRows);
     }
     summary.push(PLANNER_TABS.SPECS + ' (created + ' + specRows.length + ' SKUs)');
+  } else if (sRes.sheet.getLastColumn() < 12) {
+    // Safe additive backfill of Columns I:L on existing Planner Product Specs
+    sRes.sheet.getRange(1, 9, 1, 4).setValues([['Loaf Group', 'Slices / Loaf', 'Proof Mins', 'Bake Mins']]).setFontWeight('bold');
+    var existingRows = sRes.sheet.getLastRow() >= 2 ? sRes.sheet.getRange(2, 1, sRes.sheet.getLastRow() - 1, 2).getValues() : [];
+    var extra = existingRows.map(function(er) {
+      var inf2 = inferSpecForVariant_(er[0], er[1]);
+      return [inf2.loafGroup, inf2.slicesPerLoaf, '', ''];
+    });
+    if (extra.length > 0) {
+      sRes.sheet.getRange(2, 9, extra.length, 4).setValues(extra);
+    }
+    summary.push(PLANNER_TABS.SPECS + ' (added Columns I:L)');
   }
 
   // 4. Planner Materials
@@ -732,10 +748,15 @@ function handlePlannerAction_(ss, payload, isOwner) {
     if (action === 'save_product_spec') {
       var sSheet = ss.getSheetByName(PLANNER_TABS.SPECS);
       if (!sSheet) return { ok: false, error: 'Planner Product Specs tab missing.' };
+      var infSp = inferSpecForVariant_(d.itemVariant, d.productLine);
       upsertRowByKey_(sSheet, 1, d.itemVariant, [
         d.itemVariant, d.productLine || '', Number(d.slots) || 1,
         Number(d.traySize) || 1, Number(d.doughUnits) || 1,
-        d.doughGroup || '', d.fillingGroup || '', d.bomJson || '{}'
+        d.doughGroup || '', d.fillingGroup || '', d.bomJson || '{}',
+        d.loafGroup || infSp.loafGroup || '',
+        d.slicesPerLoaf === undefined || d.slicesPerLoaf === '' ? infSp.slicesPerLoaf : (Number(d.slicesPerLoaf) || 0),
+        d.proofMins === undefined || d.proofMins === null ? '' : d.proofMins,
+        d.bakeMins === undefined || d.bakeMins === null ? '' : d.bakeMins
       ]);
       return { ok: true };
     }

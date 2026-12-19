@@ -943,6 +943,10 @@
     } else {
       // Aggregated Dough & Filling Prep Sheet
       const prep = Engine.calcKitchenPrepSheet(filtered, productMap);
+      const loafPlan = Engine.calcDayLoafPlan(filtered, productMap, {
+        tinsPerTray: CONFIG.TINS_PER_TRAY || 4,
+        traysPerRound: CONFIG.TRAYS_PER_OVEN_ROUND || 2
+      });
       const bomSnap = Engine.calcBomForOrders(filtered, productMap, state.materials);
       const checkedSet = new Set(state.checkedPrepIds || []);
       const packRows = bomSnap.rows.filter(r => r.mat.category === 'Packaging' && r.needed > 0);
@@ -950,12 +954,32 @@
       container.innerHTML = `
         <div style="margin-bottom:0.85rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.5rem;">
           <div style="font-size:0.82rem;color:var(--cocoa);">
-            Aggregated kitchen targets for <strong>${prep.orderCount} orders</strong> (${prep.totalPieces} SKU items &middot; ${prep.totalDoughUnits} dough pieces &middot; ${prep.totalSlots.toFixed(1)} oven slots).
+            Aggregated kitchen targets for <strong>${prep.orderCount} orders</strong> (${prep.totalPieces} SKU items &middot; <strong>${loafPlan.totalLoaves} loaves</strong> &middot; ${loafPlan.traysNeeded} trays @ ${loafPlan.tinsPerTray}/tray &middot; <strong>${loafPlan.ovenRounds} oven round(s)</strong> @ ${loafPlan.traysPerRound} trays).
           </div>
           <button type="button" id="btnClearPrepChecks" class="btn btn-secondary btn-sm no-print">Clear Checkboxes</button>
         </div>
 
         <div class="prep-sheet-grid">
+          <div class="prep-group-card">
+            <h3 class="section-heading" style="font-size:1rem;">Loaf Tins &amp; Spare Slices</h3>
+            ${loafPlan.groups.length === 0 ? `<div class="text-muted" style="font-size:0.8rem;">No loaf tins required for current filter.</div>` : loafPlan.groups.map(g => {
+              const checkId = `loaf:${g.group}`;
+              const checked = checkedSet.has(checkId);
+              const detail = g.slicesPerLoaf > 1
+                ? `${g.orderedUnits} ordered slice(s)${g.spareSlices ? ` · ${g.spareSlices} spare` : ''}${g.hasAssumedMix ? ' · Mix assumed sweet' : ''}`
+                : `${g.orderedUnits} whole loaf/unit(s)`;
+              return `
+                <label class="prep-check-row ${checked ? 'is-checked' : ''}">
+                  <input type="checkbox" data-prep-check="${Engine.escHtml(checkId)}" ${checked ? 'checked' : ''} />
+                  <div>
+                    <div class="prep-row-title">${Engine.escHtml(g.group)} &mdash; ${g.loaves} loaf tin(s)</div>
+                    <div class="prep-row-detail">${Engine.escHtml(detail)}</div>
+                  </div>
+                </label>
+              `;
+            }).join('')}
+          </div>
+
           <div class="prep-group-card">
             <h3 class="section-heading" style="font-size:1rem;">1. Base Dough Batches</h3>
             ${prep.baseDoughs.map(d => {
