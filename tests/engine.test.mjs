@@ -324,5 +324,10 @@ test('buildStaffingWhatsAppText and store v2->v3 migration preserve data cleanly
   assert.equal(imported.orders[0].code, 'CUSTOM-V2');
   assert.ok(Array.isArray(imported.staff) && imported.staff.length > 0);
   assert.ok(Array.isArray(imported.shifts) && imported.shifts.length > 0);
+
+  assert.equal(Engine.isPastDay('2026-12-18', '2026-12-19'), true);
+  assert.equal(Engine.isPastDay('2026-12-19', '2026-12-19'), false);
+  assert.equal(Engine.isPastDay('2026-12-20', '2026-12-19'), false);
+  assert.equal(Engine.isPastDay('invalid', '2026-12-19'), false);
 });
 

@@ -16,6 +16,13 @@
 - [x] Install `ponytail`, `ponytail-review`, and `ponytail-audit` skills and add `apps-script/Code.gs` setup docs in `README.md`
 
 ## Session Log
+### 2026-12-19 — [FEAT] Two-way Status-only sync, past-day visual locks, cutoff fix & Tab 1 cleanup
+- **Conversation:** [Daily Orders Status Sync & UI Polish](conversation://v1/default/jetski_remote_agents_3p_devbox/242764fa-ac5e-4691-9422-85f423874843)
+- **Files / Trackers Updated:** `apps-script/Code.gs`, `js/engine.js`, `js/app.js`, `css/styles.css`, `tests/engine.test.mjs`, `PROGRESS.md`
+- **Achieved:** Added `syncDailyOrderStatus_` in `apps-script/Code.gs` (writes **only** `Daily Orders` Column P `Status` = `Processed`/`Queue` when `upsert_order_slot` runs, leaving Columns `A:O` untouched) and passed `status` from `assignOrderToDay`/`autoSlotAll`. Added `Engine.isPastDay` visual-only locks on Tab 1 day columns, Tab 2 Kitchen day pills, and Tab 4 labor day cards/timesheet rows. Fixed verbose Cutoff timestamp via `fmtDateTime_` + `formatCutoff`, and removed the `Kitchen` link button from Tab 1 day columns. Verified `10/10` unit tests.
+- **Still Missing:** Re-deploy updated `apps-script/Code.gs` in Google Sheets and test live two-way Status toggle with a real `Queue` order.
+- **Next Suggested Action:** Paste/deploy `apps-script/Code.gs` (**New version**) and confirm slotting an order flips `Daily Orders!P` from `Queue` to `Processed`.
+
 ### 2026-12-19 — [FIX] Sync unified apps-script/Code.gs with Status column support
 - **Conversation:** [Add Column P Status & unify Code.gs](conversation://v1/default/jetski_remote_agents_3p_devbox/85def842-94bf-48a6-8e4b-31acbc2ae646)
 - **Files / Trackers Updated:** `apps-script/Code.gs`, `PROGRESS.md`

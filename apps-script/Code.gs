@@ -57,6 +57,14 @@ function fmtDate_(v) {
   return String(v);
 }
 
+function fmtDateTime_(v) {
+  if (!v) return '';
+  if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime())) {
+    return Utilities.formatDate(v, Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm");
+  }
+  return String(v);
+}
+
 function sanitizeCell_(val) {
   if (val === null || val === undefined) return '';
   if (typeof val === 'number' || typeof val === 'boolean') return val;
@@ -514,7 +522,7 @@ function readPlannerPayload_(ss, isOwner) {
       batchId: String(r[0] || ''),
       title: String(r[1] || ''),
       status: String(r[2] || 'OPEN'),
-      cutoff: String(r[3] || ''),
+      cutoff: fmtDateTime_(r[3]),
       dayId: fmtDate_(r[4]),
       dayShort: String(r[5] || ''),
       dayFull: String(r[6] || ''),
@@ -630,6 +638,30 @@ function deleteRowByKey_(sheet, keyColIndex, keyValue) {
   return false;
 }
 
+function syncDailyOrderStatus_(ss, orderKey, nextStatus) {
+  if (!orderKey) return 0;
+  var sheet = ss.getSheetByName('Daily Orders');
+  if (!sheet || !hasDailyOrdersStatusCol_(sheet)) return 0;
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return 0;
+  var statusVal = normalizeOrderStatus_(nextStatus);
+  var values = sheet.getRange(2, 1, lastRow - 1, 7).getValues(); // A:G read-only
+  var updated = 0;
+  for (var i = 0; i < values.length; i++) {
+    var r = values[i];
+    if (isIgnoredCustomerType_(r[5])) continue;
+    var cust = String(r[4] || '').trim();
+    if (!cust) continue;
+    var dDate = fmtDate_(r[1]) || fmtDate_(r[0]) || '';
+    var ch = String(r[6] || '').trim() || 'Webapp PO';
+    if ((dDate + '|' + cust + '|' + ch) === String(orderKey)) {
+      sheet.getRange(i + 2, 16).setValue(statusVal); // Writes ONLY Column P (Status)
+      updated++;
+    }
+  }
+  return updated;
+}
+
 function handlePlannerAction_(ss, payload, isOwner) {
   var action = String(payload.action || '');
   var d = payload.data || {};
@@ -653,7 +685,10 @@ function handlePlannerAction_(ss, payload, isOwner) {
         d.notes || '',
         new Date().toISOString()
       ]);
-      return { ok: true };
+      // Two-way sync of ONLY Column P (Status) in Daily Orders
+      var nextStatus = d.status ? normalizeOrderStatus_(d.status) : (d.assignedDayId ? 'Processed' : 'Queue');
+      var statusUpdated = syncDailyOrderStatus_(ss, d.orderKey, nextStatus);
+      return { ok: true, statusUpdated: statusUpdated };
     }
 
     if (action === 'save_batch_days') {

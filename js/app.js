@@ -121,7 +121,24 @@
 
   function formatCutoff(iso) {
     if (!iso) return 'Not set';
-    return iso.replace('T', ' ') + ' WIB';
+    const raw = String(iso).trim();
+    const isoMatch = raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+    if (isoMatch) return `${isoMatch[1]} ${isoMatch[2]} WIB`;
+    const dt = new Date(raw);
+    if (!isNaN(dt.getTime())) {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).formatToParts(dt);
+      const get = t => (parts.find(p => p.type === t) || {}).value || '';
+      return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')} WIB`;
+    }
+    return raw.replace(/\s*GMT[^\s]*.*$/i, '').trim();
   }
 
   function copyTextToClipboard(text, okMsg) {
@@ -195,6 +212,7 @@
     }
 
     order.dayId = dayId || null;
+    order.sheetStatus = order.dayId ? 'processed' : 'queue';
     persist();
     if (liveSession.connected) {
       pushSheetAction('upsert_order_slot', {
@@ -204,7 +222,8 @@
         customerName: order.customer || '',
         fulfillment: order.fulfillment || '',
         itemsJson: order.channel === 'Planner' ? JSON.stringify(order.items || []) : '',
-        notes: order.notes || ''
+        notes: order.notes || '',
+        status: order.dayId ? 'Processed' : 'Queue'
       });
     }
 
@@ -258,6 +277,7 @@
       const chosen = Engine.chooseAutoSlotDay(order, batch.days, currentBatchOrders, productMap);
       if (chosen) {
         order.dayId = chosen.id;
+        order.sheetStatus = 'processed';
         slotted++;
         if (liveSession.connected) {
           pushSheetAction('upsert_order_slot', {
@@ -267,7 +287,8 @@
             customerName: order.customer || '',
             fulfillment: order.fulfillment || '',
             itemsJson: order.channel === 'Planner' ? JSON.stringify(order.items || []) : '',
-            notes: order.notes || ''
+            notes: order.notes || '',
+            status: 'Processed'
           });
         }
       }
@@ -617,16 +638,20 @@
 
       const visibleOrders = st.orders.filter(o => orderMatchesLine(o, state.lineFilter, productMap));
       const statusText = d.closed ? 'Closed' : `${st.pct}%`;
+      const isPast = Engine.isPastDay(d.id);
 
       return `
-        <div class="day-column ${st.isOver ? 'is-overbooked' : ''} ${d.closed ? 'is-closed' : ''}" data-drop-day="${Engine.escHtml(d.id)}">
+        <div class="day-column ${st.isOver ? 'is-overbooked' : ''} ${d.closed ? 'is-closed' : ''} ${isPast ? 'is-past' : ''}" data-drop-day="${Engine.escHtml(d.id)}">
           <div class="day-col-head">
             <div class="day-col-title-row">
               <div>
                 <div class="day-col-title">${Engine.escHtml(d.short)}</div>
                 <div class="day-col-sub">${Engine.escHtml(d.subtitle)}</div>
               </div>
-              <span class="status-pill tone-${st.loadTone} tabular-nums">${statusText}</span>
+              <div style="display:flex;flex-direction:column;align-items:flex-end;gap:0.2rem;">
+                <span class="status-pill tone-${st.loadTone} tabular-nums">${statusText}</span>
+                ${isPast ? `<span class="past-lock-pill" title="Past date (visual lock only)">&#128274; Past</span>` : ''}
+              </div>
             </div>
 
             <div class="slot-meter" title="${st.usedSlots.toFixed(1)} / ${st.maxSlots} oven slots">
@@ -684,7 +709,6 @@
 
           <div class="day-col-foot">
             <button type="button" data-bom-day="${Engine.escHtml(d.id)}" class="btn btn-secondary btn-sm">BOM</button>
-            <button type="button" data-kitchen-day="${Engine.escHtml(d.id)}" class="btn btn-soft btn-sm">Kitchen</button>
           </div>
         </div>
       `;
@@ -737,16 +761,22 @@
     const allScheduled = batchOrders.filter(o => Boolean(o.dayId));
 
     const dayPills = [
-      { id: 'ALL', label: `All Scheduled (${allScheduled.length})` },
+      { id: 'ALL', label: `All Scheduled (${allScheduled.length})`, isPast: false },
       ...batch.days.map(d => {
         const st = Engine.getDayStats(d, batchOrders, productMap);
-        return { id: d.id, label: `${d.short} · ${st.pct}% (${st.orders.length})` };
+        const isPast = Engine.isPastDay(d.id);
+        return {
+          id: d.id,
+          label: `${isPast ? '🔒 ' : ''}${d.short} · ${st.pct}% (${st.orders.length})`,
+          isPast
+        };
       })
     ];
 
     document.getElementById('kitchenDayStrip').innerHTML = dayPills.map(p => `
       <button type="button" data-kday="${Engine.escHtml(p.id)}"
-        class="filter-pill ${state.kitchenDay === p.id ? 'active' : ''}">
+        ${p.isPast ? 'title="Past date (visual lock only)"' : ''}
+        class="filter-pill ${state.kitchenDay === p.id ? 'active' : ''} ${p.isPast ? 'is-past' : ''}">
         ${Engine.escHtml(p.label)}
       </button>
     `).join('');
@@ -1302,13 +1332,15 @@
     laborGrid.style.setProperty('--day-cols', String(Math.max(1, batch.days.length)));
     laborGrid.innerHTML = daySummaries.map(({ slotSt, labor }) => {
       const selected = state.laborDay === labor.day.id;
+      const isPast = Engine.isPastDay(labor.day.id);
       const barPct = Math.min(100, slotSt.pct);
       const barColor = slotSt.loadTone === 'berry' ? 'var(--berry)' : (slotSt.loadTone === 'amber' ? 'var(--brioche)' : 'var(--sage)');
       return `
         <button type="button" data-labor-select-day="${Engine.escHtml(labor.day.id)}"
-          class="labor-day-card ${selected ? 'is-selected' : ''}">
+          ${isPast ? 'title="Past date (visual lock only)"' : ''}
+          class="labor-day-card ${selected ? 'is-selected' : ''} ${isPast ? 'is-past' : ''}">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:0.35rem;">
-            <strong style="font-size:0.84rem;">${Engine.escHtml(labor.day.short)}</strong>
+            <strong style="font-size:0.84rem;">${isPast ? '&#128274; ' : ''}${Engine.escHtml(labor.day.short)}</strong>
             <span class="font-mono text-muted tabular-nums" style="font-size:0.74rem;">${slotSt.usedSlots.toFixed(1)}/${slotSt.maxSlots}u</span>
           </div>
           <div class="labor-meter">
@@ -1317,8 +1349,9 @@
           <div class="text-muted tabular-nums" style="font-size:0.74rem;">
             ${labor.day.closed ? 'Day Closed' : `${labor.totalHours.toFixed(1)}h / ${labor.recHours.toFixed(1)}h rec`}
           </div>
-          <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.3rem;flex-wrap:wrap;">
             <span class="status-pill tone-${labor.coverageTone}">${Engine.escHtml(labor.coverageLabel)}</span>
+            ${isPast ? `<span class="past-lock-pill">Past</span>` : ''}
           </div>
         </button>
       `;
@@ -1372,9 +1405,13 @@
               const d = dayMap[sh.dayId];
               const pay = Engine.calcShiftPay(sh, staffMap);
               const isWorked = sh.status === 'Worked';
+              const isPastRow = Engine.isPastDay(sh.dayId);
               return `
-                <tr>
-                  <td><strong>${d ? Engine.escHtml(d.short) : Engine.escHtml(sh.dayId)}</strong></td>
+                <tr class="${isPastRow ? 'is-past-row' : ''}">
+                  <td>
+                    <strong>${d ? Engine.escHtml(d.short) : Engine.escHtml(sh.dayId)}</strong>
+                    ${isPastRow ? ` <span class="past-lock-pill" title="Past date (visual lock only)">&#128274;</span>` : ''}
+                  </td>
                   <td>
                     <button type="button" data-edit-shift="${Engine.escHtml(sh.id)}" class="order-title-btn">
                       <strong>${Engine.escHtml(member ? member.name : sh.staffId)}</strong>

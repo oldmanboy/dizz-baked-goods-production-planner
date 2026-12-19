@@ -869,6 +869,14 @@
     };
   }
 
+  function isPastDay(dayId, todayIso) {
+    if (!dayId || !/^\d{4}-\d{2}-\d{2}$/.test(String(dayId))) return false;
+    const ref = todayIso && /^\d{4}-\d{2}-\d{2}$/.test(String(todayIso))
+      ? String(todayIso)
+      : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+    return String(dayId) < ref;
+  }
+
   const Engine = {
     escHtml,
     formatIDR,
@@ -894,7 +902,8 @@
     calcBatchEconomics,
     buildTimesheetCsv,
     buildStaffingWhatsAppText,
-    mapSheetPayloadToState
+    mapSheetPayloadToState,
+    isPastDay
   };
 
   global.DizzPlanner = global.DizzPlanner || {};

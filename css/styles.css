@@ -1002,6 +1002,43 @@ button:disabled {
   background-color: var(--oat);
 }
 
+.day-column.is-past {
+  background-color: #EFEAE2;
+  border-style: dashed;
+  border-color: #CFC3B4;
+  opacity: 0.78;
+}
+
+.past-lock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--muted-cocoa);
+  background-color: #E6DDD0;
+  border: 1px solid #CFC3B4;
+  border-radius: var(--radius-pill);
+  padding: 0.08rem 0.36rem;
+  white-space: nowrap;
+}
+
+.filter-pill.is-past {
+  border-style: dashed;
+  opacity: 0.74;
+}
+
+.labor-day-card.is-past {
+  background-color: #EFEAE2;
+  border-style: dashed;
+  opacity: 0.78;
+}
+
+tr.is-past-row td {
+  color: var(--muted-cocoa);
+  background-color: #F6F1EA;
+}
+
 .day-column.is-drag-over {
   border-color: var(--caramel-dark);
   background-color: #FDF4E7;
