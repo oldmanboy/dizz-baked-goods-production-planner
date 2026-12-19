@@ -1,12 +1,26 @@
 /**
  * Dizz Baked Goods — Secure & Formula-Safe Google Apps Script Bridge
- * (Backwards-compatible extension of dizz-baked-goods-order-recap/apps-script/Code.gs)
+ * (Unified bridge serving both dizz-baked-goods-order-recap and dizz-baked-goods-production-planner)
+ *
+ * SETUP / RE-DEPLOY:
+ * 1. Open your Google Sheet -> Extensions -> Apps Script.
+ * 2. Paste this entire file into Code.gs and Save.
+ * 3. (First time only) Project Settings (gear icon) -> Script Properties -> Add:
+ *      - STAFF_PASSCODE : <choose a strong passcode for staff/resellers>
+ *      - OWNER_PASSCODE : <choose a separate strong passcode for owner vault>
+ * 4. First deployment: Deploy -> New deployment -> Web app:
+ *      - Execute as: Me (so it can read your RESTRICTED sheet)
+ *      - Who has access: Anyone (requests are gated by your passcodes below)
+ *    Re-deploying updates (keeps the same /exec URL):
+ *      - Deploy -> Manage deployments -> Edit (pencil icon) -> Version: New version -> Deploy.
+ * 5. Copy the Web App URL into js/config.js (APPS_SCRIPT_URL) if creating a new deployment.
  *
  * SAFETY GUARANTEES:
- * - Never modifies or overwrites any existing formula or data on the 11 existing tabs.
+ * - Never modifies or overwrites any existing formula on the sheet.
  * - Ignores the 'Reseller ' tab completely.
  * - Ignores Daily Orders rows where Customer Type is blank or '-' (with/without quotes).
  * - Production Planner writes go ONLY to the 6 additive 'Planner *' tabs.
+ * - Daily Orders Column P ('Status': Queue / Processed / Done) is read if present; new orders default to 'Queue'.
  * - Never returns Revenue Recap, Business Projection, or Staff Wages/Ongkos unless OWNER_PASSCODE matches.
  */
 
@@ -57,8 +71,24 @@ function isIgnoredCustomerType_(val) {
   return cleaned === '' || cleaned === '-';
 }
 
+function hasDailyOrdersStatusCol_(sheet) {
+  if (!sheet || sheet.getLastColumn() < 16) return false;
+  var header = String(sheet.getRange(1, 16).getValue() || '').trim().toLowerCase();
+  return header === 'status';
+}
+
+function normalizeOrderStatus_(val) {
+  var map = {
+    queue: 'Queue',
+    processed: 'Processed',
+    done: 'Done'
+  };
+  var key = String(val || '').trim().toLowerCase();
+  return map[key] || 'Queue';
+}
+
 // =============================================================================
-// Existing Order Recap Readers (100% Unchanged Contract)
+// Order Recap Readers
 // =============================================================================
 
 function readDailyOrders_(ss) {
@@ -66,12 +96,14 @@ function readDailyOrders_(ss) {
   if (!sheet) return [];
   var lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
-  var values = sheet.getRange(2, 1, lastRow - 1, 15).getValues();
+  var hasStatus = hasDailyOrdersStatusCol_(sheet);
+  var colCount = hasStatus ? 16 : 15;
+  var values = sheet.getRange(2, 1, lastRow - 1, colCount).getValues();
   var out = [];
   for (var i = 0; i < values.length; i++) {
     var r = values[i];
-    if (!r[0] && !r[4] && !r[9]) continue;
-    if (isIgnoredCustomerType_(r[5])) continue;
+    if (!r[0] && !r[4] && !r[9]) continue; // skip blank template rows
+    if (isIgnoredCustomerType_(r[5])) continue; // ignore '-' or blank Customer Type
     out.push({
       row: i + 2,
       orderDate: fmtDate_(r[0]),
@@ -88,7 +120,8 @@ function readDailyOrders_(ss) {
       qty: r[11] === '' ? null : r[11],
       price: r[12] === '' ? null : r[12],
       totalSales: r[13] === '' ? null : r[13],
-      notes: r[14] ? String(r[14]) : ''
+      notes: r[14] ? String(r[14]) : '',
+      status: hasStatus && r[15] ? String(r[15]).trim() : ''
     });
   }
   return out;
@@ -149,6 +182,7 @@ function readDirectOrders_(ss) {
 }
 
 function readOwnerVault_(ss) {
+  // Revenue Recap
   var revSheet = ss.getSheetByName('Revenue Recap');
   var revRows = [];
   var revMeta = {};
@@ -218,6 +252,7 @@ function readOwnerVault_(ss) {
       if (rowType.toUpperCase() === 'TOTAL') break;
     }
 
+    // Parse explicit secondary breakdown tables (e.g., November 2026 Cost & Net Profit Breakdown)
     for (var br = 15; br < v.length; br++) {
       if (String(v[br][6] || '').trim().toLowerCase() === 'type of customer') {
         var bMonthKey = String(v[br][7] || '').trim().toLowerCase().slice(0, 3);
@@ -243,6 +278,7 @@ function readOwnerVault_(ss) {
     }
   }
 
+  // Business Projection
   var bpSheet = ss.getSheetByName('Business Projection');
   var projections = { modalAwal: 35000000, years: [] };
   if (bpSheet) {
@@ -467,7 +503,8 @@ function readPlannerPayload_(ss, isOwner) {
   var rawOrders = readDailyOrders_(ss);
   var activeOrders = hasStatusColumn
     ? rawOrders.filter(function(o) {
-        return o.status === 'queue' || o.status === 'processed';
+        var st = String(o.status || '').trim().toLowerCase();
+        return st === 'queue' || st === 'processed';
       })
     : (rawOrders.length > 350 ? rawOrders.slice(rawOrders.length - 350) : rawOrders);
   var masterData = readMasterData_(ss);
@@ -738,7 +775,8 @@ function doGet(e) {
     if (!isOwner) {
       return jsonOut_({ ok: false, error: 'Owner passcode required for Investor Vault.' });
     }
-    return jsonOut_({ ok: true, role: 'owner', vault: readOwnerVault_(ss), syncedAt: new Date().toISOString() });
+    var vault = readOwnerVault_(ss);
+    return jsonOut_({ ok: true, role: 'owner', vault: vault, syncedAt: new Date().toISOString() });
   }
 
   if (scope === 'planner') {
@@ -771,51 +809,64 @@ function doPost(e) {
   var isOwner = (pass === codes.owner);
   var isStaff = (pass === codes.staff) || isOwner;
   if (!isStaff) {
-    return jsonOut_({ ok: false, error: 'Unauthorized request.' });
+    return jsonOut_({ ok: false, error: 'Unauthorized order submission.' });
   }
 
   var ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  // New additive Production Planner actions (zero writes to Daily Orders)
+  // Additive Production Planner actions (zero writes to Daily Orders)
   if (payload.action) {
     return jsonOut_(handlePlannerAction_(ss, payload, isOwner));
   }
 
-  // Existing Order Recap order append (unchanged)
+  // Order Recap order append (formula-safe; sets Column P Status = 'Queue' if present)
   var rows = payload.items || [];
   if (!rows.length) {
     return jsonOut_({ ok: false, error: 'No order items provided.' });
   }
 
-  var sheet = ss.getSheetByName('Daily Orders');
-  var lastRow = sheet.getLastRow();
-  var existing = lastRow >= 2 ? sheet.getRange(2, 1, lastRow - 1, 15).getValues() : [];
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var sheet = ss.getSheetByName('Daily Orders');
+    var hasStatus = hasDailyOrdersStatusCol_(sheet);
+    var colCount = hasStatus ? 16 : 15;
+    var lastRow = sheet.getLastRow();
+    var existing = lastRow >= 2 ? sheet.getRange(2, 1, lastRow - 1, colCount).getValues() : [];
 
-  var targetRow = lastRow + 1;
-  for (var i = 0; i < existing.length; i++) {
-    if (!existing[i][0] && !existing[i][4] && !existing[i][9]) {
-      targetRow = i + 2;
-      break;
-    }
-  }
-
-  rows.forEach(function(item) {
-    var values = [
-      item.orderDate, item.deliveryDate, item.month, Number(item.year),
-      item.customerName, item.customerType, item.channel, item.productLine,
-      '',
-      item.itemVariant, item.category, Number(item.qty),
-      Number(item.price), Number(item.totalSales), item.notes || ''
-    ];
-    var rowRange = sheet.getRange(targetRow, 1, 1, 15);
-    var existingFormulas = rowRange.getFormulas()[0];
-    for (var c = 0; c < 15; c++) {
-      if (!existingFormulas[c] && values[c] !== '') {
-        sheet.getRange(targetRow, c + 1).setValue(values[c]);
+    // Find first truly empty row (where Order Date, Customer, Variant are blank)
+    var targetRow = lastRow + 1;
+    for (var i = 0; i < existing.length; i++) {
+      if (!existing[i][0] && !existing[i][4] && !existing[i][9]) {
+        targetRow = i + 2;
+        break;
       }
     }
-    targetRow++;
-  });
 
-  return jsonOut_({ ok: true, added: rows.length });
+    rows.forEach(function(item) {
+      var values = [
+        item.orderDate, item.deliveryDate, item.month, Number(item.year),
+        item.customerName, item.customerType, item.channel, item.productLine,
+        '', // Never overwrite SKU cell so sheet formula evaluates if present
+        item.itemVariant, item.category, Number(item.qty),
+        Number(item.price), Number(item.totalSales), item.notes || ''
+      ];
+      if (hasStatus) {
+        values.push(normalizeOrderStatus_(item.status));
+      }
+      // Strict formula protection: skip any cell that already has a formula
+      var rowRange = sheet.getRange(targetRow, 1, 1, colCount);
+      var existingFormulas = rowRange.getFormulas()[0];
+      for (var c = 0; c < colCount; c++) {
+        if (!existingFormulas[c] && values[c] !== '') {
+          sheet.getRange(targetRow, c + 1).setValue(values[c]);
+        }
+      }
+      targetRow++;
+    });
+
+    return jsonOut_({ ok: true, added: rows.length });
+  } finally {
+    lock.releaseLock();
+  }
 }
