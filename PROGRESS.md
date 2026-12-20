@@ -16,12 +16,19 @@
 - [x] Install `ponytail`, `ponytail-review`, and `ponytail-audit` skills and add `apps-script/Code.gs` setup docs in `README.md`
 
 ## Session Log
+### 2026-12-20 — [DOCS] Confirm live Google Sheet updated & session handoff
+- **Conversation:** [Baking Session & Tray Rules](conversation://v1/default/jetski_remote_agents_3p_devbox/242764fa-ac5e-4691-9422-85f423874843)
+- **Files / Trackers Updated:** `PROGRESS.md`
+- **Achieved:** User confirmed the live Google Sheet has been updated with the latest `apps-script/Code.gs` and `setupPlannerTabs()` changes (Column P `Status` sync, `Planner Product Specs` Columns I:L, `RS-SMOKED-BEEF` = `5` slices/tin). Local and `origin/main` are clean at `adcfa99` with `11/11` unit tests passing.
+- **Still Missing:** Fill in optional `Proof Mins` / `Bake Mins` values when ready for duration scheduling, and verify live Tab 1/Tab 2 counts against real `Queue`/`Processed` orders.
+- **Next Suggested Action:** Test **Connect & Sync** on GitHub Pages against the updated sheet (confirming `ROTI-SISIR` vs `BREAD-LOAF` session counts and two-way `Status` updates), then pick the next open item from the Master Checklist.
+
 ### 2026-12-20 — [FEAT] 5 tins/tray, Smoked Beef 5/tin & separate ROTI-SISIR vs BREAD-LOAF sessions
 - **Conversation:** [Baking Session & Tray Rules](conversation://v1/default/jetski_remote_agents_3p_devbox/242764fa-ac5e-4691-9422-85f423874843)
 - **Files / Trackers Updated:** `js/config.js`, `apps-script/Code.gs`, `js/engine.js`, `js/app.js`, `tests/engine.test.mjs`, `PROGRESS.md`
 - **Achieved:** Updated `TINS_PER_TRAY` to `5` (2 trays/oven = max 10 tins/session). Updated Smoked Beef (`RS-SMOKED-BEEF`) to `5` slices/tin (with safe `6 -> 5` backfill in `setupPlannerTabs()`), kept the 5 sweet Roti Sisir variants at `6` slices/tin shared (`RS-SWEET`). Separated baking sessions so all 6 Roti Sisir variants (+ Paket Mix) share `ROTI-SISIR`, while `Shokupan` + `Cheese Loaf` share `BREAD-LOAF` and never mix with Roti Sisir. Restored the Tab 1 day-column tin/tray/round summary line and added session counts to Tab 2 Prep Sheet. Verified `11/11` unit tests.
-- **Still Missing:** Re-deploy updated `apps-script/Code.gs` and run `setupPlannerTabs()` once so Smoked Beef updates to `5` slices/tin in `Planner Product Specs`.
-- **Next Suggested Action:** Run `setupPlannerTabs()` (**Deploy -> New version**), verify `RS-SMOKED-BEEF` is `5` slices/tin, and check Tab 1 & Tab 2 session counts.
+- **Still Missing:** None (user confirmed Google Sheet updated).
+- **Next Suggested Action:** Test live sync on GitHub Pages and verify `RS-SMOKED-BEEF` (`5`/tin) and `ROTI-SISIR` vs `BREAD-LOAF` session counts.
 
 ### 2026-12-19 — [FEAT] Loaf-tin pooling, spare slices, 2-tray oven rollup & time scaffolding
 - **Conversation:** [Loaf-Tin & Oven Spec Alignment](conversation://v1/default/jetski_remote_agents_3p_devbox/242764fa-ac5e-4691-9422-85f423874843)
