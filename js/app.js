@@ -639,6 +639,16 @@
       const visibleOrders = st.orders.filter(o => orderMatchesLine(o, state.lineFilter, productMap));
       const statusText = d.closed ? 'Closed' : `${st.pct}%`;
       const isPast = Engine.isPastDay(d.id);
+      const loafPlan = Engine.calcDayLoafPlan(st.orders, productMap, {
+        tinsPerTray: CONFIG.TINS_PER_TRAY || 5,
+        traysPerRound: CONFIG.TRAYS_PER_OVEN_ROUND || 2
+      });
+      const sessionSummary = loafPlan.sessions
+        .map(s => `${s.session}: ${s.loaves} tin / ${s.ovenRounds} rnd`)
+        .join(' | ');
+      const loafTitle = loafPlan.groups.length > 0
+        ? `${sessionSummary}\n` + loafPlan.groups.map(g => `${g.group}: ${g.loaves} tin (${g.orderedUnits} ord${g.spareSlices ? `, ${g.spareSlices} spare` : ''}${g.hasAssumedMix ? ', assumes sweet' : ''})`).join(' | ')
+        : 'No tins scheduled';
 
       return `
         <div class="day-column ${st.isOver ? 'is-overbooked' : ''} ${d.closed ? 'is-closed' : ''} ${isPast ? 'is-past' : ''}" data-drop-day="${Engine.escHtml(d.id)}">
@@ -663,6 +673,11 @@
               <span style="${st.isOver ? 'color:var(--berry);font-weight:700;' : ''}">
                 ${d.closed ? 'Closed' : (st.isOver ? `+${(st.usedSlots - st.maxSlots).toFixed(1)} over!` : `${st.freeSlots.toFixed(1)} free`)}
               </span>
+            </div>
+
+            <div class="day-col-stats tabular-nums" title="${Engine.escHtml(loafTitle)}" style="font-size:0.66rem;opacity:0.9;">
+              <span>${loafPlan.totalLoaves} tin &middot; ${loafPlan.traysNeeded} tray</span>
+              <span>${loafPlan.ovenRounds} rnd${loafPlan.totalSpareSlices ? ` · +${loafPlan.totalSpareSlices}sp` : ''}</span>
             </div>
           </div>
 
@@ -944,9 +959,12 @@
       // Aggregated Dough & Filling Prep Sheet
       const prep = Engine.calcKitchenPrepSheet(filtered, productMap);
       const loafPlan = Engine.calcDayLoafPlan(filtered, productMap, {
-        tinsPerTray: CONFIG.TINS_PER_TRAY || 4,
+        tinsPerTray: CONFIG.TINS_PER_TRAY || 5,
         traysPerRound: CONFIG.TRAYS_PER_OVEN_ROUND || 2
       });
+      const sessionBadgeText = loafPlan.sessions.length > 0
+        ? loafPlan.sessions.map(s => `${s.session}: ${s.loaves} tin / ${s.traysNeeded} tray / ${s.ovenRounds} rnd`).join(' • ')
+        : 'No baking sessions';
       const bomSnap = Engine.calcBomForOrders(filtered, productMap, state.materials);
       const checkedSet = new Set(state.checkedPrepIds || []);
       const packRows = bomSnap.rows.filter(r => r.mat.category === 'Packaging' && r.needed > 0);
@@ -954,7 +972,8 @@
       container.innerHTML = `
         <div style="margin-bottom:0.85rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.5rem;">
           <div style="font-size:0.82rem;color:var(--cocoa);">
-            Aggregated kitchen targets for <strong>${prep.orderCount} orders</strong> (${prep.totalPieces} SKU items &middot; <strong>${loafPlan.totalLoaves} loaves</strong> &middot; ${loafPlan.traysNeeded} trays @ ${loafPlan.tinsPerTray}/tray &middot; <strong>${loafPlan.ovenRounds} oven round(s)</strong> @ ${loafPlan.traysPerRound} trays).
+            Aggregated kitchen targets for <strong>${prep.orderCount} orders</strong> (${prep.totalPieces} SKU items &middot; <strong>${loafPlan.totalLoaves} tins</strong> &middot; ${loafPlan.traysNeeded} trays @ ${loafPlan.tinsPerTray}/tray &middot; <strong>${loafPlan.ovenRounds} oven round(s)</strong> @ ${loafPlan.traysPerRound} trays).
+            <div class="text-muted" style="font-size:0.75rem;margin-top:0.15rem;">${Engine.escHtml(sessionBadgeText)}</div>
           </div>
           <button type="button" id="btnClearPrepChecks" class="btn btn-secondary btn-sm no-print">Clear Checkboxes</button>
         </div>
@@ -966,13 +985,13 @@
               const checkId = `loaf:${g.group}`;
               const checked = checkedSet.has(checkId);
               const detail = g.slicesPerLoaf > 1
-                ? `${g.orderedUnits} ordered slice(s)${g.spareSlices ? ` · ${g.spareSlices} spare` : ''}${g.hasAssumedMix ? ' · Mix assumed sweet' : ''}`
-                : `${g.orderedUnits} whole loaf/unit(s)`;
+                ? `${g.orderedUnits} ordered slice(s) · ${g.slicesPerLoaf}/tin${g.spareSlices ? ` · ${g.spareSlices} spare` : ''}${g.hasAssumedMix ? ' · Mix assumed sweet' : ''} · ${g.bakeSession}`
+                : `${g.orderedUnits} tin(s) · ${g.bakeSession}`;
               return `
                 <label class="prep-check-row ${checked ? 'is-checked' : ''}">
                   <input type="checkbox" data-prep-check="${Engine.escHtml(checkId)}" ${checked ? 'checked' : ''} />
                   <div>
-                    <div class="prep-row-title">${Engine.escHtml(g.group)} &mdash; ${g.loaves} loaf tin(s)</div>
+                    <div class="prep-row-title">${Engine.escHtml(g.group)} &mdash; ${g.loaves} tin(s)</div>
                     <div class="prep-row-detail">${Engine.escHtml(detail)}</div>
                   </div>
                 </label>

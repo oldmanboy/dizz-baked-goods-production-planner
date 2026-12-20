@@ -331,45 +331,60 @@ test('buildStaffingWhatsAppText and store v2->v3 migration preserve data cleanly
   assert.equal(Engine.isPastDay('invalid', '2026-12-19'), false);
 });
 
-test('calcDayLoafPlan pools shared slices, isolates Smoked Beef, avoids Mix Box double-count, and computes trays/rounds', () => {
+test('calcDayLoafPlan enforces 5 tins/tray, Smoked Beef 5/tin, Mix Box rules, and separate ROTI-SISIR vs BREAD-LOAF sessions', () => {
   const prods = [
     { id: 'bc', name: 'Roti Sisir Butter Cream', line: 'Roti Sisir Satuan' },
     { id: 'mm', name: 'Roti Sisir Mocca Meises', line: 'Roti Sisir Satuan' },
     { id: 'sk', name: 'Roti Sisir Sarikaya', line: 'Roti Sisir Satuan' },
+    { id: 'cc', name: 'Roti Sisir Cheese Cream', line: 'Roti Sisir Satuan' },
+    { id: 'ch', name: 'Roti Sisir Choco Crunch Cheese', line: 'Roti Sisir Satuan' },
     { id: 'sb', name: 'Roti Sisir Smoked Beef', line: 'Roti Sisir Satuan' },
     { id: 'sh', name: 'Roti Tawar Shokupan Original', line: 'Roti Tawar Shokupan' },
+    { id: 'cl', name: 'Cheese Loaf Bread Premium', line: 'Cheese Loaf Bread' },
     { id: 'mx', name: 'Paket Mix Box (Isi 6 pcs)', line: 'Paket Mix Box' },
     { id: 'mbc', name: 'Paket Mix - Butter Cream (Isi 2 pcs)', line: 'Roti Sisir Satuan' },
     { id: 'msk', name: 'Paket Mix - Sarikaya (Isi 1 pc)', line: 'Roti Sisir Satuan' }
   ];
 
-  // 2 BC + 3 MM + 1 SK = 6 sweet slices = 1 loaf (0 spare)
-  // 1 Smoked Beef = 1 dedicated loaf (5 spare)
+  // 2 BC + 2 MM + 1 SK + 1 CC = 6 sweet slices = 1 tin (0 spare)
+  // 1 Smoked Beef = 1 dedicated tin at 5 slices/tin (4 spare)
+  // Both share ROTI-SISIR session -> 2 tins -> 1 tray -> 1 round
   const p1 = Engine.calcDayLoafPlan([
-    { items: [{ productId: 'bc', qty: 2 }, { productId: 'mm', qty: 3 }, { productId: 'sk', qty: 1 }, { productId: 'sb', qty: 1 }] }
-  ], prods, { tinsPerTray: 4, traysPerRound: 2 });
+    { items: [{ productId: 'bc', qty: 2 }, { productId: 'mm', qty: 2 }, { productId: 'sk', qty: 1 }, { productId: 'cc', qty: 1 }, { productId: 'sb', qty: 1 }] }
+  ], prods, { tinsPerTray: 5, traysPerRound: 2 });
   assert.equal(p1.totalLoaves, 2);
   assert.equal(p1.traysNeeded, 1);
   assert.equal(p1.ovenRounds, 1);
+  assert.equal(p1.sessions.length, 1);
+  assert.equal(p1.sessions[0].session, 'ROTI-SISIR');
   assert.equal(p1.groups.find(g => g.group === 'RS-SWEET').spareSlices, 0);
-  assert.equal(p1.groups.find(g => g.group === 'RS-SMOKED-BEEF').spareSlices, 5);
+  assert.equal(p1.groups.find(g => g.group === 'RS-SMOKED-BEEF').spareSlices, 4);
 
-  // Mix Box WITH breakdown rows -> skip parent Mix Box, count mbc (2) + msk (1) = 3 slices (1 loaf, 3 spare)
+  // Smoked Beef 6 slices at 5/tin -> 2 tins (4 spare)
+  const pSb = Engine.calcDayLoafPlan([
+    { items: [{ productId: 'sb', qty: 6 }] }
+  ], prods, { tinsPerTray: 5, traysPerRound: 2 });
+  assert.equal(pSb.groups[0].loaves, 2);
+  assert.equal(pSb.groups[0].spareSlices, 4);
+
+  // Separate sessions: 1 RS-SWEET (ROTI-SISIR) + 3 Shokupan + 2 Cheese Loaf (BREAD-LOAF = 5 tins)
+  // Cannot bake together -> ROTI-SISIR: 1 tray/1 rnd + BREAD-LOAF: 1 tray/1 rnd = 2 trays / 2 rounds
+  const pSep = Engine.calcDayLoafPlan([
+    { items: [{ productId: 'ch', qty: 1 }, { productId: 'sh', qty: 3 }, { productId: 'cl', qty: 2 }] }
+  ], prods, { tinsPerTray: 5, traysPerRound: 2 });
+  assert.equal(pSep.sessions.length, 2);
+  assert.equal(pSep.totalLoaves, 6);
+  assert.equal(pSep.traysNeeded, 2);
+  assert.equal(pSep.ovenRounds, 2);
+
+  // Mix Box WITH breakdown rows -> skip parent Mix Box, count mbc (2) + msk (1) = 3 slices (1 tin, 3 spare)
   const pMixBreak = Engine.calcDayLoafPlan([
     { items: [{ productId: 'mx', qty: 1 }, { productId: 'mbc', qty: 1 }, { productId: 'msk', qty: 1 }] }
-  ], prods, { tinsPerTray: 4, traysPerRound: 2 });
+  ], prods, { tinsPerTray: 5, traysPerRound: 2 });
   const sweetBreak = pMixBreak.groups.find(g => g.group === 'RS-SWEET');
   assert.equal(sweetBreak.orderedUnits, 3);
   assert.equal(sweetBreak.loaves, 1);
   assert.equal(sweetBreak.hasAssumedMix, false);
-
-  // Mix Box WITHOUT breakdown rows + 8 Shokupan -> 1 assumed sweet loaf + 8 shokupan = 9 loaves -> 3 trays -> 2 rounds
-  const pMixNoBreak = Engine.calcDayLoafPlan([
-    { items: [{ productId: 'mx', qty: 1 }, { productId: 'sh', qty: 8 }] }
-  ], prods, { tinsPerTray: 4, traysPerRound: 2 });
-  assert.equal(pMixNoBreak.groups.find(g => g.group === 'RS-SWEET').hasAssumedMix, true);
-  assert.equal(pMixNoBreak.totalLoaves, 9);
-  assert.equal(pMixNoBreak.traysNeeded, 3);
-  assert.equal(pMixNoBreak.ovenRounds, 2);
+  assert.equal(sweetBreak.bakeSession, 'ROTI-SISIR');
 });
 

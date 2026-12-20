@@ -348,21 +348,21 @@ function inferSpecForVariant_(variant, line) {
     return { slots: 0, traySize: 1, doughUnits: 0, doughGroup: 'None', fillingGroup: 'None', loafGroup: 'None', slicesPerLoaf: 0 };
   }
   if (v.indexOf('smoked beef') !== -1) {
-    return { slots: 1, traySize: 4, doughUnits: 1, doughGroup: 'Roti Sisir Sweet Dough', fillingGroup: 'Smoked Beef', loafGroup: 'RS-SMOKED-BEEF', slicesPerLoaf: 6 };
+    return { slots: 1, traySize: 5, doughUnits: 1, doughGroup: 'Roti Sisir Sweet Dough', fillingGroup: 'Smoked Beef', loafGroup: 'RS-SMOKED-BEEF', slicesPerLoaf: 5 };
   }
   if (v.indexOf('mix box') !== -1 || v.indexOf('bundle') !== -1) {
-    return { slots: 6, traySize: 4, doughUnits: 6, doughGroup: 'Roti Sisir Sweet Dough', fillingGroup: 'Mix Assorted (6 pcs)', loafGroup: 'RS-SWEET', slicesPerLoaf: 1 };
+    return { slots: 6, traySize: 5, doughUnits: 6, doughGroup: 'Roti Sisir Sweet Dough', fillingGroup: 'Mix Assorted (6 pcs)', loafGroup: 'RS-SWEET', slicesPerLoaf: 1 };
   }
   if (v.indexOf('shokupan') !== -1 || l.indexOf('shokupan') !== -1) {
-    return { slots: 2.5, traySize: 4, doughUnits: 1, doughGroup: 'Shokupan Loaf Dough', fillingGroup: 'Plain Loaf', loafGroup: 'SHOKUPAN', slicesPerLoaf: 1 };
+    return { slots: 2.5, traySize: 5, doughUnits: 1, doughGroup: 'Shokupan Loaf Dough', fillingGroup: 'Plain Loaf', loafGroup: 'SHOKUPAN', slicesPerLoaf: 1 };
   }
   if (v.indexOf('cheese loaf') !== -1 || l.indexOf('cheese loaf') !== -1) {
-    return { slots: 3, traySize: 4, doughUnits: 1, doughGroup: 'Artisan Cheese Dough', fillingGroup: 'Cheddar & Mozza Loaf', loafGroup: 'CHEESE-LOAF', slicesPerLoaf: 1 };
+    return { slots: 3, traySize: 5, doughUnits: 1, doughGroup: 'Artisan Cheese Dough', fillingGroup: 'Cheddar & Mozza Loaf', loafGroup: 'CHEESE-LOAF', slicesPerLoaf: 1 };
   }
   if (l.indexOf('hampers') !== -1 || v.indexOf('hampers') !== -1 || l.indexOf('snack') !== -1) {
-    return { slots: 4, traySize: 4, doughUnits: 4, doughGroup: 'Hampers / Pastry Batch', fillingGroup: variant, loafGroup: variant, slicesPerLoaf: 1 };
+    return { slots: 4, traySize: 5, doughUnits: 4, doughGroup: 'Hampers / Pastry Batch', fillingGroup: variant, loafGroup: variant, slicesPerLoaf: 1 };
   }
-  return { slots: 1, traySize: 4, doughUnits: 1, doughGroup: 'Roti Sisir Sweet Dough', fillingGroup: variant.replace(/^Roti Sisir\s*/i, '') || 'Standard', loafGroup: 'RS-SWEET', slicesPerLoaf: 6 };
+  return { slots: 1, traySize: 5, doughUnits: 1, doughGroup: 'Roti Sisir Sweet Dough', fillingGroup: variant.replace(/^Roti Sisir\s*/i, '') || 'Standard', loafGroup: 'RS-SWEET', slicesPerLoaf: 6 };
 }
 
 function buildSeedWeekRows_(ss) {
@@ -467,6 +467,16 @@ function setupPlannerTabs() {
       sRes.sheet.getRange(2, 9, extra.length, 4).setValues(extra);
     }
     summary.push(PLANNER_TABS.SPECS + ' (added Columns I:L)');
+  } else if (sRes.sheet.getLastRow() >= 2) {
+    // Sync Smoked Beef default from legacy 6 slices/tin to 5 slices/tin without touching custom edits
+    var specVals = sRes.sheet.getRange(2, 1, sRes.sheet.getLastRow() - 1, 10).getValues();
+    for (var si = 0; si < specVals.length; si++) {
+      var vLower = String(specVals[si][0] || '').toLowerCase();
+      if (vLower.indexOf('smoked beef') !== -1 && Number(specVals[si][9]) === 6) {
+        sRes.sheet.getRange(si + 2, 10).setValue(5);
+        summary.push(PLANNER_TABS.SPECS + ' (Smoked Beef -> 5 slices/tin)');
+      }
+    }
   }
 
   // 4. Planner Materials

@@ -878,32 +878,41 @@
     const n = String(name || '').toLowerCase();
     const l = String(line || '').toLowerCase();
     if (n.includes('ongkos') || l.includes('ongkos')) {
-      return { loafGroup: 'None', slicesPerLoaf: 0 };
+      return { loafGroup: 'None', slicesPerLoaf: 0, bakeSession: 'None' };
     }
     if (n.includes('smoked beef')) {
-      return { loafGroup: 'RS-SMOKED-BEEF', slicesPerLoaf: 6 };
+      return { loafGroup: 'RS-SMOKED-BEEF', slicesPerLoaf: 5, bakeSession: 'ROTI-SISIR' };
     }
     if (n.includes('mix box') || n.includes('bundle')) {
-      return { loafGroup: 'RS-SWEET', slicesPerLoaf: 6, isMixParent: true };
+      return { loafGroup: 'RS-SWEET', slicesPerLoaf: 6, bakeSession: 'ROTI-SISIR', isMixParent: true };
     }
     if (n.includes('shokupan') || l.includes('shokupan')) {
-      return { loafGroup: 'SHOKUPAN', slicesPerLoaf: 1 };
+      return { loafGroup: 'SHOKUPAN', slicesPerLoaf: 1, bakeSession: 'BREAD-LOAF' };
     }
     if (n.includes('cheese loaf') || l.includes('cheese loaf')) {
-      return { loafGroup: 'CHEESE-LOAF', slicesPerLoaf: 1 };
+      return { loafGroup: 'CHEESE-LOAF', slicesPerLoaf: 1, bakeSession: 'BREAD-LOAF' };
     }
     if (l.includes('hampers') || n.includes('hampers') || l.includes('snack')) {
-      return { loafGroup: String(name || line || 'HAMPERS'), slicesPerLoaf: 1 };
+      const grp = String(name || line || 'HAMPERS');
+      return { loafGroup: grp, slicesPerLoaf: 1, bakeSession: grp };
     }
     if (l.includes('roti sisir') || n.includes('roti sisir') || n.includes('paket mix -')) {
-      return { loafGroup: 'RS-SWEET', slicesPerLoaf: 6 };
+      return { loafGroup: 'RS-SWEET', slicesPerLoaf: 6, bakeSession: 'ROTI-SISIR' };
     }
-    return { loafGroup: String(name || line || 'OTHER'), slicesPerLoaf: 1 };
+    const other = String(name || line || 'OTHER');
+    return { loafGroup: other, slicesPerLoaf: 1, bakeSession: other };
+  }
+
+  function resolveBakeSession_(group, fallbackSession) {
+    const g = String(group || '').toUpperCase();
+    if (g === 'RS-SWEET' || g === 'RS-SMOKED-BEEF') return 'ROTI-SISIR';
+    if (g === 'SHOKUPAN' || g === 'CHEESE-LOAF') return 'BREAD-LOAF';
+    return fallbackSession || group || 'OTHER';
   }
 
   function calcDayLoafPlan(orders, productsOrMap, opts) {
     const productMap = toProductMap(productsOrMap);
-    const tinsPerTray = Math.max(1, Number(opts && opts.tinsPerTray) || 4);
+    const tinsPerTray = Math.max(1, Number(opts && opts.tinsPerTray) || 5);
     const traysPerRound = Math.max(1, Number(opts && opts.traysPerRound) || 2);
     const groupMap = Object.create(null);
 
@@ -929,12 +938,14 @@
         const inf = inferLoafSpec(name, p.line);
         let group = p.loafGroup || inf.loafGroup;
         let slicesPerLoaf = p.slicesPerLoaf !== undefined ? Number(p.slicesPerLoaf) : inf.slicesPerLoaf;
+        let bakeSession = resolveBakeSession_(group, inf.bakeSession);
         let units = qty;
         let assumedMix = false;
 
         if (isMixParent) {
           group = 'RS-SWEET';
           slicesPerLoaf = 6;
+          bakeSession = 'ROTI-SISIR';
           units = qty * 6;
           assumedMix = true;
         } else if (/isi\s*2\s*pcs/i.test(lower)) {
@@ -946,6 +957,7 @@
         if (!groupMap[group]) {
           groupMap[group] = {
             group,
+            bakeSession,
             slicesPerLoaf,
             orderedUnits: 0,
             loaves: 0,
@@ -964,15 +976,32 @@
       return { ...g, loaves, spareSlices };
     }).sort((a, b) => b.loaves - a.loaves || a.group.localeCompare(b.group));
 
+    // Separate baking sessions: ROTI-SISIR and BREAD-LOAF cannot share a tray or oven round
+    const sessionMap = Object.create(null);
+    for (const g of groups) {
+      const key = g.bakeSession || 'OTHER';
+      if (!sessionMap[key]) {
+        sessionMap[key] = { session: key, loaves: 0, traysNeeded: 0, ovenRounds: 0 };
+      }
+      sessionMap[key].loaves += g.loaves;
+    }
+
+    const sessions = Object.values(sessionMap).map(s => {
+      const traysNeeded = s.loaves > 0 ? Math.ceil(s.loaves / tinsPerTray) : 0;
+      const ovenRounds = traysNeeded > 0 ? Math.ceil(traysNeeded / traysPerRound) : 0;
+      return { ...s, traysNeeded, ovenRounds };
+    }).sort((a, b) => b.loaves - a.loaves || a.session.localeCompare(b.session));
+
     const totalLoaves = groups.reduce((s, g) => s + g.loaves, 0);
     const totalSpareSlices = groups.reduce((s, g) => s + g.spareSlices, 0);
-    const traysNeeded = totalLoaves > 0 ? Math.ceil(totalLoaves / tinsPerTray) : 0;
-    const ovenRounds = traysNeeded > 0 ? Math.ceil(traysNeeded / traysPerRound) : 0;
+    const traysNeeded = sessions.reduce((s, sess) => s + sess.traysNeeded, 0);
+    const ovenRounds = sessions.reduce((s, sess) => s + sess.ovenRounds, 0);
 
     return {
       tinsPerTray,
       traysPerRound,
       groups,
+      sessions,
       totalLoaves,
       totalSpareSlices,
       traysNeeded,
