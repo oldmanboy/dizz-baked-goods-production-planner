@@ -17,6 +17,18 @@
 - [x] Install `caveman` skill (`.agents/skills/caveman/SKILL.md` and global skill registry)
 
 ## Session Log
+### 2026-12-21 — [FEAT] Add 5 rounds/day oven cap (2 trays/round, 5 tins/tray)
+- **Files / Trackers Updated:** `js/config.js`, `js/engine.js`, `js/app.js`, `tests/engine.test.mjs`, `PROGRESS.md`
+- **Achieved:** Added `MAX_ROUNDS_PER_DAY: 5` to `js/config.js`. Extended `Engine.calcDayLoafPlan` to return `maxRoundsPerDay`, `freeRounds`, `overRounds`, `roundsPct`, and `isOverRounds` (summed across separate `ROTI-SISIR` and `BREAD-LOAF` sessions, so 45 RS tins + 1 Shokupan tin = `6/5 rnd` over cap despite 46 < 50 tins). Updated Tab 1 day columns and Tab 2 Prep Sheet to display `X/5 rnd` and highlight overflow in berry. Added exact-cap and over-cap unit tests. Verified `11/11` unit tests and JS syntax checks.
+- **Still Missing:** Commit/push local changes to `origin/main` (including prior review fixes) and verify on GitHub Pages.
+- **Next Suggested Action:** Commit/push all local fixes, check live `X/5 rnd` counts on GitHub Pages, and optionally align `maxSlots` or fill in `Proof Mins` / `Bake Mins`.
+
+### 2026-12-21 — [FIX] Apply ponytail-review fixes (Code.gs I:L read, Mix Box seed, slicesPerLoaf guard)
+- **Files / Trackers Updated:** `apps-script/Code.gs`, `js/engine.js`, `tests/engine.test.mjs`, `PROGRESS.md`
+- **Achieved:** Updated `readPlannerPayload_` in `apps-script/Code.gs` to read 12 columns (`A:L`) from `Planner Product Specs` so `loafGroup`, `slicesPerLoaf`, `proofMins`, and `bakeMins` sync back from the Sheet. Changed Mix Box seed `slicesPerLoaf` from `1` to `6` in `inferSpecForVariant_`. Guarded `calcDayLoafPlan` against `''`/`null` `slicesPerLoaf` values. Added tests for standalone Mix Box fallback and empty `slicesPerLoaf`. Verified `11/11` unit tests pass.
+- **Still Missing:** Paste updated `apps-script/Code.gs` into Apps Script (**Deploy -> New version**), commit/push local changes, and test live sync.
+- **Next Suggested Action:** Re-deploy `apps-script/Code.gs`, commit/push these fixes, and verify columns I:L sync in the planner UI.
+
 ### 2026-12-21 — [FIX] Make unscheduled/incoming queue independent of active batch & install caveman skill
 - **Files / Trackers Updated:** `js/app.js`, `js/engine.js`, `tests/engine.test.mjs`, `.agents/skills/caveman/SKILL.md`, `PROGRESS.md`
 - **Achieved:** Decoupled the unscheduled/incoming queue (`!o.dayId`) from `batchId` so switching batches no longer changes the queue list, nav badge, KPI card, or `Auto-Slot All` source. Assigning an order attaches `order.batchId = batch.id`; returning an order to queue clears `batchId` to `null` (and sends `''` to `upsert_order_slot`). Updated `mapSheetPayloadToState`, `simulateIncomingOrder`, `newOrderForm`, `renderBomTab` batch cards (removed per-batch queued count), and `bomIncludeQueue`. Installed official `JuliusBrussee/caveman` skill globally and in `.agents/skills/caveman/SKILL.md`. Verified `11/11` unit tests and JS syntax checks.

@@ -917,6 +917,7 @@
     const productMap = toProductMap(productsOrMap);
     const tinsPerTray = Math.max(1, Number(opts && opts.tinsPerTray) || 5);
     const traysPerRound = Math.max(1, Number(opts && opts.traysPerRound) || 2);
+    const maxRoundsPerDay = Math.max(1, Number(opts && opts.maxRoundsPerDay) || 5);
     const groupMap = Object.create(null);
 
     for (const order of orders || []) {
@@ -940,7 +941,9 @@
 
         const inf = inferLoafSpec(name, p.line);
         let group = p.loafGroup || inf.loafGroup;
-        let slicesPerLoaf = p.slicesPerLoaf !== undefined ? Number(p.slicesPerLoaf) : inf.slicesPerLoaf;
+        let slicesPerLoaf = (p.slicesPerLoaf !== undefined && p.slicesPerLoaf !== null && p.slicesPerLoaf !== '')
+          ? Number(p.slicesPerLoaf)
+          : inf.slicesPerLoaf;
         let bakeSession = resolveBakeSession_(group, inf.bakeSession);
         let units = qty;
         let assumedMix = false;
@@ -999,16 +1002,25 @@
     const totalSpareSlices = groups.reduce((s, g) => s + g.spareSlices, 0);
     const traysNeeded = sessions.reduce((s, sess) => s + sess.traysNeeded, 0);
     const ovenRounds = sessions.reduce((s, sess) => s + sess.ovenRounds, 0);
+    const freeRounds = Math.max(0, maxRoundsPerDay - ovenRounds);
+    const overRounds = Math.max(0, ovenRounds - maxRoundsPerDay);
+    const roundsPct = Math.round((ovenRounds / maxRoundsPerDay) * 100);
+    const isOverRounds = ovenRounds > maxRoundsPerDay;
 
     return {
       tinsPerTray,
       traysPerRound,
+      maxRoundsPerDay,
       groups,
       sessions,
       totalLoaves,
       totalSpareSlices,
       traysNeeded,
-      ovenRounds
+      ovenRounds,
+      freeRounds,
+      overRounds,
+      roundsPct,
+      isOverRounds
     };
   }
 

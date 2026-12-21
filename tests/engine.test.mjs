@@ -398,5 +398,40 @@ test('calcDayLoafPlan enforces 5 tins/tray, Smoked Beef 5/tin, Mix Box rules, an
   assert.equal(sweetBreak.loaves, 1);
   assert.equal(sweetBreak.hasAssumedMix, false);
   assert.equal(sweetBreak.bakeSession, 'ROTI-SISIR');
+
+  // Standalone Mix Box WITHOUT breakdown rows -> assume 6 sweet slices (1 tin, 0 spare)
+  const pMixOnly = Engine.calcDayLoafPlan([
+    { items: [{ productId: 'mx', qty: 1 }] }
+  ], prods, { tinsPerTray: 5, traysPerRound: 2 });
+  const sweetMix = pMixOnly.groups.find(g => g.group === 'RS-SWEET');
+  assert.equal(sweetMix.orderedUnits, 6);
+  assert.equal(sweetMix.loaves, 1);
+  assert.equal(sweetMix.hasAssumedMix, true);
+
+  // Empty/null slicesPerLoaf falls back to inferred spec instead of dropping product
+  const pBlankSlice = Engine.calcDayLoafPlan([
+    { items: [{ productId: 'bc', qty: 2 }] }
+  ], [{ id: 'bc', name: 'Roti Sisir Butter Cream', line: 'Roti Sisir Satuan', slicesPerLoaf: '' }], { tinsPerTray: 5, traysPerRound: 2 });
+  assert.equal(pBlankSlice.totalLoaves, 1);
+  assert.equal(pBlankSlice.groups[0].slicesPerLoaf, 6);
+
+  // Max 5 rounds/day (2 trays/round, 5 tins/tray): 45 RS tins = 5 rnd (exact cap)
+  // Adding 1 Shokupan tin (separate BREAD-LOAF session) -> 6/5 rnd (+1 over) despite 46 < 50 tins
+  const pCapExact = Engine.calcDayLoafPlan([
+    { items: [{ productId: 'bc', qty: 45 * 6 }] }
+  ], prods, { tinsPerTray: 5, traysPerRound: 2, maxRoundsPerDay: 5 });
+  assert.equal(pCapExact.ovenRounds, 5);
+  assert.equal(pCapExact.freeRounds, 0);
+  assert.equal(pCapExact.overRounds, 0);
+  assert.equal(pCapExact.roundsPct, 100);
+  assert.equal(pCapExact.isOverRounds, false);
+
+  const pCapOver = Engine.calcDayLoafPlan([
+    { items: [{ productId: 'bc', qty: 45 * 6 }, { productId: 'sh', qty: 1 }] }
+  ], prods, { tinsPerTray: 5, traysPerRound: 2, maxRoundsPerDay: 5 });
+  assert.equal(pCapOver.ovenRounds, 6);
+  assert.equal(pCapOver.overRounds, 1);
+  assert.equal(pCapOver.roundsPct, 120);
+  assert.equal(pCapOver.isOverRounds, true);
 });
 

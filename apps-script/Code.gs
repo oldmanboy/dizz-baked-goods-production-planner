@@ -351,7 +351,7 @@ function inferSpecForVariant_(variant, line) {
     return { slots: 1, traySize: 5, doughUnits: 1, doughGroup: 'Roti Sisir Sweet Dough', fillingGroup: 'Smoked Beef', loafGroup: 'RS-SMOKED-BEEF', slicesPerLoaf: 5 };
   }
   if (v.indexOf('mix box') !== -1 || v.indexOf('bundle') !== -1) {
-    return { slots: 6, traySize: 5, doughUnits: 6, doughGroup: 'Roti Sisir Sweet Dough', fillingGroup: 'Mix Assorted (6 pcs)', loafGroup: 'RS-SWEET', slicesPerLoaf: 1 };
+    return { slots: 6, traySize: 5, doughUnits: 6, doughGroup: 'Roti Sisir Sweet Dough', fillingGroup: 'Mix Assorted (6 pcs)', loafGroup: 'RS-SWEET', slicesPerLoaf: 6 };
   }
   if (v.indexOf('shokupan') !== -1 || l.indexOf('shokupan') !== -1) {
     return { slots: 2.5, traySize: 5, doughUnits: 1, doughGroup: 'Shokupan Loaf Dough', fillingGroup: 'Plain Loaf', loafGroup: 'SHOKUPAN', slicesPerLoaf: 1 };
@@ -572,7 +572,7 @@ function readPlannerPayload_(ss, isOwner) {
     };
   }).filter(function(r) { return r.orderKey; });
 
-  var specRows = readSheetTable_(ss, PLANNER_TABS.SPECS, 8).map(function(r) {
+  var specRows = readSheetTable_(ss, PLANNER_TABS.SPECS, 12).map(function(r) {
     return {
       itemVariant: String(r[0] || ''),
       productLine: String(r[1] || ''),
@@ -581,7 +581,11 @@ function readPlannerPayload_(ss, isOwner) {
       doughUnits: Number(r[4]) || 1,
       doughGroup: String(r[5] || ''),
       fillingGroup: String(r[6] || ''),
-      bomJson: String(r[7] || '{}')
+      bomJson: String(r[7] || '{}'),
+      loafGroup: String(r[8] || ''),
+      slicesPerLoaf: r[9] === '' || r[9] === undefined ? '' : Number(r[9]),
+      proofMins: r[10] === '' || r[10] === undefined ? null : Number(r[10]),
+      bakeMins: r[11] === '' || r[11] === undefined ? null : Number(r[11])
     };
   }).filter(function(r) { return r.itemVariant; });
 

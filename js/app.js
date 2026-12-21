@@ -642,7 +642,8 @@
       const isPast = Engine.isPastDay(d.id);
       const loafPlan = Engine.calcDayLoafPlan(st.orders, productMap, {
         tinsPerTray: CONFIG.TINS_PER_TRAY || 5,
-        traysPerRound: CONFIG.TRAYS_PER_OVEN_ROUND || 2
+        traysPerRound: CONFIG.TRAYS_PER_OVEN_ROUND || 2,
+        maxRoundsPerDay: CONFIG.MAX_ROUNDS_PER_DAY || 5
       });
       const sessionSummary = loafPlan.sessions
         .map(s => `${s.session}: ${s.loaves} tin / ${s.ovenRounds} rnd`)
@@ -678,7 +679,7 @@
 
             <div class="day-col-stats tabular-nums" title="${Engine.escHtml(loafTitle)}" style="font-size:0.66rem;opacity:0.9;">
               <span>${loafPlan.totalLoaves} tin &middot; ${loafPlan.traysNeeded} tray</span>
-              <span>${loafPlan.ovenRounds} rnd${loafPlan.totalSpareSlices ? ` · +${loafPlan.totalSpareSlices}sp` : ''}</span>
+              <span style="${loafPlan.isOverRounds ? 'color:var(--berry);font-weight:700;' : ''}">${loafPlan.ovenRounds}/${loafPlan.maxRoundsPerDay} rnd${loafPlan.isOverRounds ? ` (+${loafPlan.overRounds} over)` : (loafPlan.totalSpareSlices ? ` · +${loafPlan.totalSpareSlices}sp` : '')}</span>
             </div>
           </div>
 
@@ -961,7 +962,8 @@
       const prep = Engine.calcKitchenPrepSheet(filtered, productMap);
       const loafPlan = Engine.calcDayLoafPlan(filtered, productMap, {
         tinsPerTray: CONFIG.TINS_PER_TRAY || 5,
-        traysPerRound: CONFIG.TRAYS_PER_OVEN_ROUND || 2
+        traysPerRound: CONFIG.TRAYS_PER_OVEN_ROUND || 2,
+        maxRoundsPerDay: CONFIG.MAX_ROUNDS_PER_DAY || 5
       });
       const sessionBadgeText = loafPlan.sessions.length > 0
         ? loafPlan.sessions.map(s => `${s.session}: ${s.loaves} tin / ${s.traysNeeded} tray / ${s.ovenRounds} rnd`).join(' • ')
@@ -973,7 +975,7 @@
       container.innerHTML = `
         <div style="margin-bottom:0.85rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.5rem;">
           <div style="font-size:0.82rem;color:var(--cocoa);">
-            Aggregated kitchen targets for <strong>${prep.orderCount} orders</strong> (${prep.totalPieces} SKU items &middot; <strong>${loafPlan.totalLoaves} tins</strong> &middot; ${loafPlan.traysNeeded} trays @ ${loafPlan.tinsPerTray}/tray &middot; <strong>${loafPlan.ovenRounds} oven round(s)</strong> @ ${loafPlan.traysPerRound} trays).
+            Aggregated kitchen targets for <strong>${prep.orderCount} orders</strong> (${prep.totalPieces} SKU items &middot; <strong>${loafPlan.totalLoaves} tins</strong> &middot; ${loafPlan.traysNeeded} trays @ ${loafPlan.tinsPerTray}/tray &middot; <strong style="${loafPlan.isOverRounds ? 'color:var(--berry);' : ''}">${loafPlan.ovenRounds}/${loafPlan.maxRoundsPerDay} oven round(s)</strong> @ ${loafPlan.traysPerRound} trays${loafPlan.isOverRounds ? ` <span style="color:var(--berry);font-weight:700;">(+${loafPlan.overRounds} over cap!)</span>` : ''}).
             <div class="text-muted" style="font-size:0.75rem;margin-top:0.15rem;">${Engine.escHtml(sessionBadgeText)}</div>
           </div>
           <button type="button" id="btnClearPrepChecks" class="btn btn-secondary btn-sm no-print">Clear Checkboxes</button>
