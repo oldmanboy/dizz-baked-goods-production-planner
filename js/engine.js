@@ -782,7 +782,9 @@
         const qOverride = queueMap[orderKey];
         seenQueueKeys[orderKey] = true;
         const assignedDayId = qOverride ? (qOverride.assignedDayId || null) : (dayToBatchId[dDate] ? dDate : null);
-        const batchId = (qOverride && qOverride.batchId) || dayToBatchId[assignedDayId] || dayToBatchId[dDate] || activeBatch.id;
+        const batchId = assignedDayId
+          ? ((qOverride && qOverride.batchId) || dayToBatchId[assignedDayId] || dayToBatchId[dDate] || activeBatch.id)
+          : null;
         orderMap[orderKey] = {
           code: orderKey,
           orderKey,
@@ -814,11 +816,12 @@
       try {
         const items = JSON.parse(q.itemsJson);
         if (!Array.isArray(items) || items.length === 0) continue;
+        const assignedDayId = q.assignedDayId || null;
         orderMap[q.orderKey] = {
           code: q.orderKey,
           orderKey: q.orderKey,
-          batchId: q.batchId || activeBatch.id,
-          dayId: q.assignedDayId || null,
+          batchId: assignedDayId ? (q.batchId || dayToBatchId[assignedDayId] || activeBatch.id) : null,
+          dayId: assignedDayId,
           orderDate: (q.updatedAt || '').slice(0, 10),
           customer: q.customerName || 'Planner Order',
           customerType: 'direct customer',

@@ -271,11 +271,13 @@ test('mapSheetPayloadToState groups Daily Orders, applies Planner Queue override
         { orderDate: '2026-12-16', deliveryDate: '2026-12-19', customerName: 'Demo Buyer', customerType: 'Direct Customer', channel: 'WhatsApp', itemVariant: 'Roti Sisir Butter Cream', qty: 4, notes: 'Morning', status: 'processed' },
         { orderDate: '2026-12-16', deliveryDate: '2026-12-19', customerName: 'Demo Buyer', customerType: 'Direct Customer', channel: 'WhatsApp', itemVariant: 'Ongkos Kirim', qty: 1, notes: '', status: 'queue' },
         { orderDate: '2026-12-15', deliveryDate: '2026-12-19', customerName: 'Done Buyer', customerType: 'Direct Customer', channel: 'WhatsApp', itemVariant: 'Roti Sisir Butter Cream', qty: 5, notes: '', status: 'done' },
-        { orderDate: '2026-12-10', deliveryDate: '2026-12-19', customerName: 'Old Blank Buyer', customerType: 'Direct Customer', channel: 'WhatsApp', itemVariant: 'Roti Sisir Butter Cream', qty: 3, notes: '', status: '' }
+        { orderDate: '2026-12-10', deliveryDate: '2026-12-19', customerName: 'Old Blank Buyer', customerType: 'Direct Customer', channel: 'WhatsApp', itemVariant: 'Roti Sisir Butter Cream', qty: 3, notes: '', status: '' },
+        { orderDate: '2026-12-18', deliveryDate: '', customerName: 'Floating Buyer', customerType: 'Direct Customer', channel: 'WhatsApp', itemVariant: 'Roti Sisir Butter Cream', qty: 2, notes: '', status: 'queue' }
       ],
       plannerQueue: [
         { orderKey: '2026-12-19|Demo Buyer|WhatsApp', batchId: 'BATCH-LIVE-1', assignedDayId: '2026-12-20', customerName: 'Demo Buyer', fulfillment: 'GoSend Instant', itemsJson: '', notes: 'Moved to Sun' },
-        { orderKey: 'PLANNER-001', batchId: 'BATCH-LIVE-1', assignedDayId: '2026-12-19', customerName: 'Queue Demo', fulfillment: 'Pickup', itemsJson: JSON.stringify([{ productId: 'rs-butter', qty: 2 }]), notes: 'Planner only', updatedAt: '2026-12-17T08:00:00Z' }
+        { orderKey: 'PLANNER-001', batchId: 'BATCH-LIVE-1', assignedDayId: '2026-12-19', customerName: 'Queue Demo', fulfillment: 'Pickup', itemsJson: JSON.stringify([{ productId: 'rs-butter', qty: 2 }]), notes: 'Planner only', updatedAt: '2026-12-17T08:00:00Z' },
+        { orderKey: 'PLANNER-002', batchId: 'BATCH-LIVE-1', assignedDayId: '', customerName: 'Unsched Planner', fulfillment: 'Pickup', itemsJson: JSON.stringify([{ productId: 'rs-butter', qty: 1 }]), notes: '', updatedAt: '2026-12-17T09:00:00Z' }
       ],
       plannerMaterials: [],
       plannerTeam: [{ id: 'sari', name: 'Sari', role: 'Assistant', isLead: false, rate: 0, defaultOngkos: 0 }],
@@ -286,10 +288,11 @@ test('mapSheetPayloadToState groups Daily Orders, applies Planner Queue override
   const mapped = Engine.mapSheetPayloadToState(apiPayload, Defaults, { activeTab: 'slots' });
   assert.equal(mapped.ownerView, false);
   assert.equal(mapped.batches.length, 1);
-  assert.equal(mapped.orders.length, 2);
+  assert.equal(mapped.orders.length, 4);
 
   const movedOrder = mapped.orders.find(o => o.orderKey === '2026-12-19|Demo Buyer|WhatsApp');
   assert.equal(movedOrder.dayId, '2026-12-20');
+  assert.equal(movedOrder.batchId, 'BATCH-LIVE-1');
   assert.equal(movedOrder.fulfillment, 'GoSend Instant');
   const stats = Engine.calcOrder(movedOrder, mapped.products);
   assert.equal(stats.slots, 4); // Ongkos Kirim contributes 0 slots
@@ -297,7 +300,16 @@ test('mapSheetPayloadToState groups Daily Orders, applies Planner Queue override
 
   const plannerOnly = mapped.orders.find(o => o.orderKey === 'PLANNER-001');
   assert.equal(plannerOnly.dayId, '2026-12-19');
+  assert.equal(plannerOnly.batchId, 'BATCH-LIVE-1');
   assert.equal(plannerOnly.items[0].qty, 2);
+
+  const floatingOrder = mapped.orders.find(o => o.customer === 'Floating Buyer');
+  assert.equal(floatingOrder.dayId, null);
+  assert.equal(floatingOrder.batchId, null);
+
+  const unschedPlanner = mapped.orders.find(o => o.orderKey === 'PLANNER-002');
+  assert.equal(unschedPlanner.dayId, null);
+  assert.equal(unschedPlanner.batchId, null);
 });
 
 test('buildStaffingWhatsAppText and store v2->v3 migration preserve data cleanly', () => {

@@ -14,8 +14,15 @@
 ### Chore & Docs
 - [x] Install `handoff` and `handoff-md` skills and add `.agents/rules/progress-governance.md`
 - [x] Install `ponytail`, `ponytail-review`, and `ponytail-audit` skills and add `apps-script/Code.gs` setup docs in `README.md`
+- [x] Install `caveman` skill (`.agents/skills/caveman/SKILL.md` and global skill registry)
 
 ## Session Log
+### 2026-12-21 — [FIX] Make unscheduled/incoming queue independent of active batch & install caveman skill
+- **Files / Trackers Updated:** `js/app.js`, `js/engine.js`, `tests/engine.test.mjs`, `.agents/skills/caveman/SKILL.md`, `PROGRESS.md`
+- **Achieved:** Decoupled the unscheduled/incoming queue (`!o.dayId`) from `batchId` so switching batches no longer changes the queue list, nav badge, KPI card, or `Auto-Slot All` source. Assigning an order attaches `order.batchId = batch.id`; returning an order to queue clears `batchId` to `null` (and sends `''` to `upsert_order_slot`). Updated `mapSheetPayloadToState`, `simulateIncomingOrder`, `newOrderForm`, `renderBomTab` batch cards (removed per-batch queued count), and `bomIncludeQueue`. Installed official `JuliusBrussee/caveman` skill globally and in `.agents/skills/caveman/SKILL.md`. Verified `11/11` unit tests and JS syntax checks.
+- **Still Missing:** Verify live sync and batch switching on GitHub Pages (optional: review live sheet data or fill in `Proof Mins` / `Bake Mins` next).
+- **Next Suggested Action:** Test switching batches in the UI with live orders (queue stays constant while day columns switch), then review live sync results or add `Proof Mins` / `Bake Mins` scheduling.
+
 ### 2026-12-20 — [DOCS] Confirm live Google Sheet updated & session handoff
 - **Conversation:** [Baking Session & Tray Rules](conversation://v1/default/jetski_remote_agents_3p_devbox/242764fa-ac5e-4691-9422-85f423874843)
 - **Files / Trackers Updated:** `PROGRESS.md`

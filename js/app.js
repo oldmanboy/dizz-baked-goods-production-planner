@@ -212,12 +212,13 @@
     }
 
     order.dayId = dayId || null;
+    order.batchId = order.dayId ? batch.id : null;
     order.sheetStatus = order.dayId ? 'processed' : 'queue';
     persist();
     if (liveSession.connected) {
       pushSheetAction('upsert_order_slot', {
         orderKey: order.orderKey || order.code,
-        batchId: order.batchId || batch.id,
+        batchId: order.batchId || '',
         assignedDayId: order.dayId || '',
         customerName: order.customer || '',
         fulfillment: order.fulfillment || '',
@@ -264,10 +265,9 @@
       return;
     }
     const productMap = getProductMap();
-    const batchOrders = Engine.getBatchOrders(state.orders, batch.id);
-    const unscheduled = batchOrders.filter(o => !o.dayId);
+    const unscheduled = state.orders.filter(o => !o.dayId);
     if (unscheduled.length === 0) {
-      toast('All orders in this batch are already scheduled.');
+      toast('No unscheduled orders waiting in the queue.');
       return;
     }
 
@@ -277,12 +277,13 @@
       const chosen = Engine.chooseAutoSlotDay(order, batch.days, currentBatchOrders, productMap);
       if (chosen) {
         order.dayId = chosen.id;
+        order.batchId = batch.id;
         order.sheetStatus = 'processed';
         slotted++;
         if (liveSession.connected) {
           pushSheetAction('upsert_order_slot', {
             orderKey: order.orderKey || order.code,
-            batchId: order.batchId || batch.id,
+            batchId: batch.id,
             assignedDayId: order.dayId,
             customerName: order.customer || '',
             fulfillment: order.fulfillment || '',
@@ -348,7 +349,7 @@
     const isReseller = Math.random() < 0.25;
     const newOrder = {
       code: `DBG-${codeDay}-${seq}`,
-      batchId: batch.id,
+      batchId: null,
       dayId: null,
       orderDate: new Date().toISOString().slice(0, 10),
       customer: Defaults.SAMPLE_CUSTOMERS[Math.floor(Math.random() * Defaults.SAMPLE_CUSTOMERS.length)],
@@ -398,7 +399,7 @@
     const batch = getActiveBatch();
     const productMap = getProductMap();
     const batchOrders = Engine.getBatchOrders(state.orders, batch.id);
-    const unscheduled = batchOrders.filter(o => !o.dayId);
+    const unscheduled = state.orders.filter(o => !o.dayId);
     const scheduled = batchOrders.filter(o => Boolean(o.dayId));
     const activeWip = scheduled.filter(o => o.stage === 'prep' || o.stage === 'baking');
 
@@ -548,9 +549,9 @@
       </div>
     `;
 
-    // Unscheduled Queue
-    const unscheduled = batchOrders.filter(o => !o.dayId && orderMatchesLine(o, state.lineFilter, productMap));
-    const totalUnschedCount = batchOrders.filter(o => !o.dayId).length;
+    // Unscheduled Queue (independent of active batch)
+    const unscheduled = state.orders.filter(o => !o.dayId && orderMatchesLine(o, state.lineFilter, productMap));
+    const totalUnschedCount = state.orders.filter(o => !o.dayId).length;
     document.getElementById('unscheduledBadge').textContent = `${totalUnschedCount} waiting`;
 
     const queueEl = document.getElementById('unscheduledList');
@@ -1066,7 +1067,6 @@
     document.getElementById('batchCardsGrid').innerHTML = state.batches.map(b => {
       const bOrders = Engine.getBatchOrders(state.orders, b.id);
       const sched = bOrders.filter(o => Boolean(o.dayId));
-      const unsched = bOrders.filter(o => !o.dayId);
       const usedSlots = sched.reduce((s, o) => s + Engine.calcOrder(o, productMap).slots, 0);
       const maxSlots = b.days.reduce((s, d) => s + (d.closed ? 0 : d.maxSlots), 0);
       const pct = maxSlots > 0 ? Math.round((usedSlots / maxSlots) * 100) : 0;
@@ -1085,7 +1085,7 @@
           </div>
 
           <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:var(--cocoa);" class="tabular-nums">
-            <span>${sched.length} scheduled &bull; ${unsched.length} queued</span>
+            <span>${sched.length} scheduled</span>
             <span><strong>${usedSlots.toFixed(1)} / ${maxSlots} slots (${pct}%)</strong></span>
           </div>
 
@@ -1134,7 +1134,7 @@
       : batchOrders.filter(o => o.dayId === state.bomScope);
 
     if (state.bomIncludeQueue && state.bomScope === 'ALL_SCHEDULED') {
-      targetOrders = batchOrders;
+      targetOrders = targetOrders.concat(state.orders.filter(o => !o.dayId));
     }
 
     const dayObj = batch.days.find(d => d.id === state.bomScope);
@@ -2408,7 +2408,7 @@
       const order = {
         code: `DBG-${codeDate}-${seq}`,
         orderKey: `DBG-${codeDate}-${seq}`,
-        batchId: batch.id,
+        batchId: dayId ? batch.id : null,
         dayId,
         orderDate: new Date().toISOString().slice(0, 10),
         customer: document.getElementById('newOrdCustomer').value.trim(),
@@ -2426,7 +2426,7 @@
       persist();
       pushSheetAction('upsert_order_slot', {
         orderKey: order.orderKey,
-        batchId: order.batchId,
+        batchId: order.batchId || '',
         assignedDayId: order.dayId || '',
         customerName: order.customer,
         fulfillment: order.fulfillment,
